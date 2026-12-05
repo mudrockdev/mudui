@@ -70,6 +70,7 @@
     "test": "bun test",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "check:ts": "svelte-kit sync && node_modules/@typescript/native/bin/tsc --noEmit -p .",
     "example": "bun run --cwd examples/taskboard start",
     "bench": "bun bench/run.ts",
     "format": "bun fmt --write ."
@@ -80,6 +81,7 @@
     "@sveltejs/package": "^3.0.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/bun": "latest",
+    "@typescript/native": "npm:typescript@^7.1.1-rc",
     "publint": "^0.3.25",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",

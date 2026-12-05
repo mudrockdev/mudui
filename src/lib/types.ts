@@ -3,6 +3,9 @@
  * registration with `svelte/elements` so templates are type-checked.
  */
 import type { Snippet } from "svelte";
+// Loads `svelte/elements` so the augmentation below works under plain `tsc` too,
+// which (unlike svelte-check) only includes modules that something imports
+import type {} from "svelte/elements";
 import type {
   FocusEvent,
   KeyEvent,
