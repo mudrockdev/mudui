@@ -20,7 +20,7 @@ mudui is built on Svelte's experimental [custom renderer](https://svelte.dev/doc
 ## Requirements
 
 - [Bun](https://bun.sh) (mudui compiles `.svelte` files with a Bun plugin)
-- Svelte `^5.59.0` (custom renderers are experimental in Svelte)
+- Svelte `^5.60.0` (custom renderers are experimental in Svelte)
 
 ## Quick start
 
@@ -145,7 +145,7 @@ Every event has `stopPropagation()` and `preventDefault()`.
 - If the focused element is removed, focus goes back to the previously focused element.
 - After bubbling, keys go to global handlers registered with `useInput`, most recent first. Unless prevented, Tab moves focus and ctrl+c exits.
 
-`bind:` directives, transitions and `animate:` aren't available on elements under a custom renderer (a Svelte restriction). Use component props (`bind:value` on `TextInput` works fine), and use `{@attach}` to get at elements.
+Use `bind:this` to get at an element: it binds the `TElement` (e.g. to pass it to `app.focus()`), and resets to `null` when the element is removed. `{@attach}` works too. Other `bind:` directives on elements, transitions and `animate:` aren't available under a custom renderer (a Svelte restriction). Use component props for those (`bind:value` on `TextInput` works fine).
 
 ## Components
 

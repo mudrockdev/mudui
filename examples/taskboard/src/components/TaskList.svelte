@@ -248,9 +248,7 @@
       onblur={() => (focused = false)}
       onwheel={(e: WheelEvent) => move(e.deltaY)}
       onlayout={(e: LayoutEvent) => (rows = Math.max(1, e.height))}
-      {@attach (element: TElement) => {
-        list_element = element;
-      }}
+      bind:this={list_element}
     >
       {#each tasks.slice(top, top + rows) as task, i (task.id)}
         {#if editing === task.id}

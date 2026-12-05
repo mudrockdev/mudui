@@ -5,6 +5,7 @@ import { TElement, TRoot, TText } from "../src/lib/renderer/nodes.ts";
 import { computeLayout } from "../src/lib/renderer/layout.ts";
 import { paintScreen } from "../src/lib/renderer/paint.ts";
 import { renderTest } from "../src/lib/testing/index.ts";
+import BindThis from "./fixtures/BindThis.svelte";
 import Counter from "./fixtures/Counter.svelte";
 
 /** Renders a tree built by hand with the renderer API */
@@ -153,6 +154,30 @@ describe("custom renderer: svelte integration", () => {
     expect(t.frame()).toContain("log: box:+,box:q");
     t.clickText("count");
     expect(t.frame()).toContain("count: 2");
+    t.unmount();
+  });
+
+  test("bind:this binds elements and clears them when they're removed", () => {
+    const refs: { box?: TElement | null; label?: TElement | null } = {};
+    const t = renderTest(BindThis, { width: 20, height: 4, props: { refs } });
+    expect(t.frame()).toBe("bound: yes");
+
+    expect(refs.box).toBeInstanceOf(TElement);
+    expect(refs.box?.name).toBe("box");
+    expect(refs.label?.name).toBe("txt");
+    expect(refs.label?.parent).toBe(refs.box!);
+    // the bound node is the one in the tree, so it can be used with the app
+    t.app.focus(refs.box!);
+    expect(t.focused()).toBe(refs.box!);
+
+    t.press("t");
+    expect(t.frame()).toBe("");
+    expect(refs.box).toBeNull();
+    expect(refs.label).toBeNull();
+
+    t.press("t");
+    expect(t.frame()).toBe("bound: yes");
+    expect(refs.box?.name).toBe("box");
     t.unmount();
   });
 
