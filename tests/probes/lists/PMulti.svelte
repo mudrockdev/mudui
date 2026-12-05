@@ -2,8 +2,8 @@
   import { untrack } from "svelte";
   import { MultiSelect } from "../../../src/lib/index.ts";
   let { init, ctl = {} }: { init: any; ctl?: any } = $props();
-  const s = $state({ value: [], ...init });
-  ctl.s = s;
+  const s = $state({ value: [], ...untrack(() => init) });
+  untrack(() => ctl).s = s;
 </script>
 
 <box height="100%">

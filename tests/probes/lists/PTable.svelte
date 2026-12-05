@@ -2,8 +2,8 @@
   import { untrack } from "svelte";
   import { Table } from "../../../src/lib/index.ts";
   let { init, ctl = {} }: { init: any; ctl?: any } = $props();
-  const s = $state({ selected: 0, ...init });
-  ctl.s = s;
+  const s = $state({ selected: 0, ...untrack(() => init) });
+  untrack(() => ctl).s = s;
 </script>
 
 <box height="100%">

@@ -2,8 +2,8 @@
   import { untrack } from "svelte";
   import { ScrollView } from "../../../src/lib/index.ts";
   let { init, ctl = {} }: { init: any; ctl?: any } = $props();
-  const s = $state({ count: 20, offset: 0, ...init });
-  ctl.s = s;
+  const s = $state({ count: 20, offset: 0, ...untrack(() => init) });
+  untrack(() => ctl).s = s;
 </script>
 
 <box height="100%">
