@@ -2,26 +2,52 @@
 /**
  * mudtasks — a terminal task manager built with mudui.
  *
- *   bun start [path/to/tasks.json]
+ *   bun start [path/to/tasks.json] [options]    (bun start --help for the options)
  */
 import { render } from "mudui";
 import App from "./App.svelte";
+import { cli, resolveStart } from "./cli.ts";
 import { defaultPath, load, save } from "./lib/storage.ts";
-import { TaskStore } from "./lib/tasks.svelte.ts";
+import { sampleData, TaskStore, type Data } from "./lib/tasks.svelte.ts";
 
-const path = process.argv[2] ?? defaultPath();
-const store = new TaskStore(await load(path));
-store.log(`Opened ${path} (${store.tasks.length} tasks)`);
+const {
+  args: [file],
+  options,
+} = cli.parse();
+if (options.sample && file) cli.error("--sample doesn't read or save a file");
+
+const path = options.sample ? undefined : (file ?? defaultPath());
+const store = new TaskStore(path ? await load(path) : sampleData());
+store.log(
+  path
+    ? `Opened ${path} (${store.tasks.length} tasks)`
+    : "Started with the sample data, which isn't saved",
+);
+
+let start;
+try {
+  start = resolveStart(store, options);
+} catch (error) {
+  cli.error((error as Error).message);
+}
 
 const app = render(App, {
-  props: { store, path, save: (data) => save(path, data) },
+  props: {
+    store,
+    path,
+    start,
+    save: async (data: Data) => {
+      if (path) await save(path, data);
+    },
+  },
+  mouse: options.mouse,
 });
 
 try {
   await app.waitUntilExit();
 } finally {
   // whatever happens, don't lose the last changes
-  await save(path, store.toJSON());
+  if (path) await save(path, store.toJSON());
 }
 
-console.log(`Saved ${store.tasks.length} tasks to ${path}`);
+if (path) console.log(`Saved ${store.tasks.length} tasks to ${path}`);

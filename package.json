@@ -50,6 +50,11 @@
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
     },
+    "./cli": {
+      "mudui-source": "./src/lib/cli/index.ts",
+      "types": "./dist/cli/index.d.ts",
+      "default": "./dist/cli/index.js"
+    },
     "./plugin": {
       "mudui-source": "./src/lib/bun/plugin.ts",
       "types": "./dist/bun/plugin.d.ts",

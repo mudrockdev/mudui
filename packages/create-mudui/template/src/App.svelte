@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Button, KeyHints, Panel, useApp, useInput } from "mudui";
 
+  let { step = 1 }: { step?: number } = $props();
+
   const app = useApp();
   let count = $state(0);
 
@@ -16,7 +18,7 @@
       label="Increment"
       variant="primary"
       autofocus
-      onclick={() => count++}
+      onclick={() => (count += step)}
     />
   </Panel>
   <KeyHints hints={{ enter: "increment", q: "quit" }} />

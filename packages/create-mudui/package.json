@@ -26,7 +26,8 @@
     "test": "bun test ./create.test.ts"
   },
   "config": {
-    "svelte": "^5.60.0"
+    "svelte": "^5.60.0",
+    "bun": ">=1.4.5"
   },
   "keywords": [
     "mudui",

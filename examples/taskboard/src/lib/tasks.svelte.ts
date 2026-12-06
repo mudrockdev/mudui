@@ -5,8 +5,17 @@
 
 export type Priority = "low" | "normal" | "high";
 
-export type View =
-  "tasks" | "outline" | "stats" | "activity" | "settings" | "help";
+/** The pages, in tab order (keys 1–6) */
+export const VIEWS = [
+  "tasks",
+  "outline",
+  "stats",
+  "activity",
+  "settings",
+  "help",
+] as const;
+
+export type View = (typeof VIEWS)[number];
 
 export type SortOrder = "manual" | "priority" | "title";
 

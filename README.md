@@ -247,6 +247,41 @@ Inside components, call these during initialisation:
 - `useInput(handler)`: global key handler
 - `useTerminalSize()`: reactive `{ columns, rows }`
 
+## Command line
+
+`mudui/cli` parses command line arguments, in the style of [commander](https://www.npmjs.com/package/commander), with no dependencies. The types of options and arguments come from their flags:
+
+```ts
+import { command } from "mudui/cli";
+import { render } from "mudui";
+import App from "./App.svelte";
+
+const { args, options } = command("my-app")
+  .description("Opens files")
+  .version("1.0.0") // -v, --version
+  .argument("[file]", "file to open")
+  .option("-d, --debug", "write debug logs")
+  .option("-p, --port <port>", "port to listen on", {
+    default: 4318,
+    parse: Number,
+    env: "PORT",
+  })
+  .option("-l, --level <level>", "log level", { choices: ["info", "debug"] })
+  .option("--no-color", "disable colors")
+  .parse(); // the process's arguments; prints help for -h, --help
+// args: [string | undefined]
+// options: { debug: boolean; port: number; level?: "info" | "debug"; color: boolean }
+
+render(App, { props: { file: args[0], ...options } });
+```
+
+- Option flags: `-d, --debug` (boolean), `--no-color` (`color`, `true` unless given), `-p, --port <port>` (a value: `-p 80`, `-p80`, `--port=80`), `--log [file]` (an optional value, `true` without one), `--tag <tags...>` (one or more values). `--dry-run` is stored as `dryRun`.
+- Option config: `default`, `parse` (converts the value; throw to reject it, the message is shown), `choices`, `env` (read when the option isn't given), `required`.
+- Arguments: `<name>` (required), `[name]` (optional), `<name...>` / `[name...]` (the rest), with `default`, `parse` and `choices`.
+- `.command(name, description)` adds a subcommand, which has its own arguments, options and `.action((...args, options, command) => {})`. Use `parseAsync()` for async actions, and `command.optsWithGlobals()` for the parent's options too.
+- Invalid arguments print an error and exit with code 2; `.error(message)` does the same for checks after parsing. `.addHelpText("after", text)` extends the help.
+- In tests, `.exitOverride()` throws a `CommandExit` instead of exiting, and `.configureOutput({ writeOut, writeErr })` captures the output.
+
 ## Testing
 
 `mudui/testing` renders components into a virtual terminal, through the same custom renderer, layout and painting code that runs in a real terminal:

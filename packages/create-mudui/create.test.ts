@@ -26,23 +26,37 @@ describe("create-mudui", () => {
       "package.json",
       "src",
       "src/App.svelte",
+      "src/cli.ts",
       "src/main.ts",
       "svelte.config.js",
       "tests",
       "tests/App.test.ts",
+      "tests/cli.test.ts",
       "tsconfig.json",
     ]);
 
     const manifest = await Bun.file(`${dir}/package.json`).json();
     expect(manifest.name).toBe("my-app");
-    expect(Object.keys(manifest.dependencies)).toEqual(["mudui", "svelte"]);
-    expect(manifest.devDependencies).toEqual({ "@types/bun": "latest" });
+    expect(manifest.private).toBeUndefined();
+    expect(manifest.dependencies).toBeUndefined();
+    expect(Object.keys(manifest.devDependencies)).toEqual([
+      "@types/bun",
+      "mudui",
+      "svelte",
+    ]);
+    expect(manifest.bin).toEqual({ "my-app": "dist/my-app.js" });
+    expect(manifest.files).toEqual(["dist/my-app.js"]);
+    expect(manifest.engines.bun).toStartWith(">=");
     expect(manifest.scripts.start).toBe("bun src/main.ts");
     expect(manifest.scripts.test).toBe("bun test");
     expect(manifest.scripts.format).toBe("bun fmt --write .");
     expect(manifest.scripts["build:windows"]).toBe("bun build.ts windows");
     expect(manifest.scripts["build:linux"]).toBe("bun build.ts linux");
     expect(manifest.scripts["build:darwin"]).toBe("bun build.ts darwin");
+    expect(manifest.scripts["build:npm"]).toBe("bun build.ts npm");
+    expect(manifest.scripts.prepublishOnly).toBe(
+      "bun run test && bun run build:npm",
+    );
     expect(await read(`${dir}/README.md`)).toStartWith("# my-app\n");
     expect(await read(`${dir}/.gitignore`)).toBe(
       await read(`${import.meta.dir}/template/_gitignore`),
@@ -53,7 +67,7 @@ describe("create-mudui", () => {
     const dir = `${root}/custom`;
     await create({ dir, mudui: "file:../mudui.tgz" });
     const manifest = await Bun.file(`${dir}/package.json`).json();
-    expect(manifest.dependencies.mudui).toBe("file:../mudui.tgz");
+    expect(manifest.devDependencies.mudui).toBe("file:../mudui.tgz");
   });
 
   test("refuses to overwrite a non-empty directory", async () => {

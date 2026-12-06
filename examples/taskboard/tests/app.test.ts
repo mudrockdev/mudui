@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderTest } from "mudui/testing";
 import App from "../src/App.svelte";
+import { resolveStart, type Start } from "../src/cli.ts";
 import { load, save } from "../src/lib/storage.ts";
 import { TaskStore, sampleData, type Data } from "../src/lib/tasks.svelte.ts";
 
-function setup(width = 90, height = 22) {
+function setup(width = 90, height = 22, start?: (store: TaskStore) => Start) {
   const store = new TaskStore(sampleData());
   const saves: Data[] = [];
   const t = renderTest(App, {
@@ -14,6 +15,7 @@ function setup(width = 90, height = 22) {
       store,
       save: async (data: Data) => void saves.push(data),
       autosaveDelay: 0,
+      start: start?.(store),
     },
   });
   return { t, store, saves };
@@ -170,6 +172,28 @@ describe("mudtasks", () => {
     await wait(20);
     expect(saves.length).toBeGreaterThan(0);
     expect(saves.at(-1)!.tasks[0].done).toBe(true);
+    t.unmount();
+  });
+
+  test("starts on the page and list from the command line", () => {
+    const { t } = setup(90, 22, (store) =>
+      resolveStart(store, { page: "stats", list: "work" }),
+    );
+    expect(t.frame()).toContain("Progress by list");
+    t.press("1");
+    expect(t.frame()).toContain("Work · 3 open");
+    t.unmount();
+  });
+
+  test("opens a task's details from the command line", () => {
+    const { t } = setup(90, 30, (store) =>
+      resolveStart(store, { open: "report" }),
+    );
+    expect(t.frame()).toContain("Numbers are in the shared drive.");
+    t.press("Escape");
+    const frame = t.frame();
+    expect(frame).toContain("Work · 3 open");
+    expect(frame).toMatch(/❯.*Write the quarterly report/);
     t.unmount();
   });
 

@@ -100,8 +100,11 @@ export async function create({
   const manifest = {
     name,
     version: "0.0.0",
-    private: true,
     type: "module",
+    // `bun run build:npm` bundles the app into this one file, for `bun publish`
+    bin: { [name]: `dist/${name}.js` },
+    files: [`dist/${name}.js`],
+    engines: { bun: pkg.config.bun },
     scripts: {
       dev: "bun --watch src/main.ts",
       start: "bun src/main.ts",
@@ -110,13 +113,14 @@ export async function create({
       "build:windows": "bun build.ts windows",
       "build:linux": "bun build.ts linux",
       "build:darwin": "bun build.ts darwin",
+      "build:npm": "bun build.ts npm",
+      prepublishOnly: "bun run test && bun run build:npm",
     },
-    dependencies: {
-      mudui,
-      svelte: pkg.config.svelte,
-    },
+    // everything is bundled into the builds, so nothing is needed at runtime
     devDependencies: {
       "@types/bun": "latest",
+      mudui,
+      svelte: pkg.config.svelte,
     },
   };
   await Bun.write(

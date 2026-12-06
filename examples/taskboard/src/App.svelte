@@ -9,6 +9,8 @@
     useToast,
     type Command,
   } from "mudui";
+  import { untrack } from "svelte";
+  import type { Start } from "./cli.ts";
   import Activity from "./components/Activity.svelte";
   import Header from "./components/Header.svelte";
   import Help from "./components/Help.svelte";
@@ -21,6 +23,7 @@
   import TaskList from "./components/TaskList.svelte";
   import {
     sampleData,
+    VIEWS,
     type Data,
     type Task,
     type TaskStore,
@@ -32,6 +35,7 @@
     save,
     path,
     autosaveDelay,
+    start = {},
   }: {
     store: TaskStore;
     /** Persists the data; called (debounced) whenever something changes */
@@ -40,22 +44,29 @@
     path?: string;
     /** Overrides the autosave delay from the settings (ms) */
     autosaveDelay?: number;
+    /** The page, list and task to open at start (from the command line) */
+    start?: Start;
   } = $props();
 
   const app = useApp();
   const toast = useToast();
   const dialog = useDialog();
 
-  let view = $state<View>("tasks");
-  let list = $state("");
+  const initial = untrack(() => ({
+    ...start,
+    task: start.task ? store.tasks.find((t) => t.id === start.task) : undefined,
+  }));
+
+  let view = $state<View>(initial.view ?? "tasks");
+  let list = $state(initial.list ?? "");
   let saving = $state(false);
   /** A short status message for small things (toasts are for bigger news) */
   let message = $state("");
   /** The task open in the details editor */
-  let details = $state<Task | null>(null);
+  let details = $state<Task | null>(initial.task ?? null);
   let palette = $state(false);
   /** A task for the task list to move its cursor to */
-  let reveal = $state<string | null>(null);
+  let reveal = $state<string | null>(initial.task?.id ?? null);
   let task_list: ReturnType<typeof TaskList> | undefined = $state();
 
   let message_timer: ReturnType<typeof setTimeout> | undefined;
@@ -263,17 +274,8 @@
     { group: "App", label: "Quit", shortcut: "q", run: () => app.exit() },
   ]);
 
-  const VIEW_KEYS: View[] = [
-    "tasks",
-    "outline",
-    "stats",
-    "activity",
-    "settings",
-    "help",
-  ];
-
   useInput((event) => {
-    const number = VIEW_KEYS[Number(event.key) - 1];
+    const number = VIEWS[Number(event.key) - 1];
     if (event.is("q")) app.exit();
     else if (event.is("ctrl+p")) palette = true;
     else if (event.is("?")) view = view === "help" ? "tasks" : "help";

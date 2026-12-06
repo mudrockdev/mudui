@@ -16,7 +16,16 @@ A terminal task manager built with [mudui](../../README.md), the Svelte terminal
 ```sh
 bun start                    # uses $MUDTASKS_FILE or ~/.local/share/mudtasks/tasks.json
 bun start ./my-tasks.json
+bun start --help             # all the options
 bun test
+```
+
+For trying things out, the options open a page, list or task right away:
+
+```sh
+bun start --sample --page stats        # the sample data (never saved), on the stats page
+bun start --sample -l work -o report   # the details of a task in the Work list
+bun start -p settings --no-mouse       # leave the mouse to the terminal, to select text
 ```
 
 Press `?` in the app for all the keys, or ctrl+p for the command palette. You can add, edit, toggle, reorder, prioritise, filter and delete tasks; give them notes, tags, an estimate and a list in the details editor (`o`); browse everything in the outline; and create or delete lists. The mouse works too. Changes are saved automatically, atomically, and again on exit, together with the settings.
@@ -28,6 +37,7 @@ mudtasks is also the test ground for mudui: it uses every component and hook in 
 | File                               | mudui features                                                                                                                                                        |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main.ts`                      | `render()`, `waitUntilExit()`                                                                                                                                         |
+| `src/cli.ts`                       | `mudui/cli`: an argument, options with `choices`, a negated flag, help text                                                                                           |
 | `src/App.svelte`                   | `useInput` shortcuts, `useDialog` (confirm, prompt, alert) + `DialogHost`, `useToast` + `Toaster`, `CommandPalette`                                                   |
 | `src/components/Header.svelte`     | `Badge`, `Tabs` (scrolls when narrow), `Spacer`, `ProgressBar`, `useTerminalSize`                                                                                     |
 | `src/components/Sidebar.svelte`    | `Panel`, `Select` with hints and `grow`                                                                                                                               |
@@ -42,6 +52,7 @@ mudtasks is also the test ground for mudui: it uses every component and hook in 
 | `src/components/StatusBar.svelte`  | `KeyHints`, `Spinner`                                                                                                                                                 |
 | `src/lib/tasks.svelte.ts`          | Runes in a `.svelte.ts` module (compiled by the same Bun plugin)                                                                                                      |
 | `tests/app.test.ts`                | End-to-end tests with `mudui/testing`                                                                                                                                 |
+| `tests/cli.test.ts`                | Testing the command line with `exitOverride()` and `configureOutput()`                                                                                                |
 
 ## Setup
 
