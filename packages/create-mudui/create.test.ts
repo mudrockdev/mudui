@@ -22,7 +22,6 @@ describe("create-mudui", () => {
       ".gitignore",
       "AGENTS.md",
       "README.md",
-      "build.ts",
       "bunfig.toml",
       "package.json",
       "src",
@@ -51,10 +50,14 @@ describe("create-mudui", () => {
     expect(manifest.scripts.start).toBe("bun src/main.ts");
     expect(manifest.scripts.test).toBe("bun test");
     expect(manifest.scripts.format).toBe("bun fmt --write .");
-    expect(manifest.scripts["build:windows"]).toBe("bun build.ts windows");
-    expect(manifest.scripts["build:linux"]).toBe("bun build.ts linux");
-    expect(manifest.scripts["build:darwin"]).toBe("bun build.ts darwin");
-    expect(manifest.scripts["build:npm"]).toBe("bun build.ts npm");
+    expect(manifest.scripts.build).toBe("mudui build");
+    expect(manifest.scripts["build:windows"]).toBe("mudui build windows");
+    expect(manifest.scripts["build:linux"]).toBe("mudui build linux");
+    expect(manifest.scripts["build:darwin"]).toBe("mudui build darwin");
+    expect(manifest.scripts["build:npm"]).toBe("mudui build npm");
+    expect(manifest.scripts["build:aot"]).toBe(
+      "mudui build --aot --bun canary",
+    );
     expect(manifest.scripts.prepublishOnly).toBe(
       "bun run test && bun run build:npm",
     );

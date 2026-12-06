@@ -33,8 +33,8 @@
 // resolved, so everything else is imported dynamically.
 import "../src/lib/bun/preload.ts";
 
-import { cpus } from "node:os";
-import { parseArgs } from "node:util";
+import { cpus } from "os";
+import { parseArgs } from "util";
 
 const { App, VirtualTerminal, computeLayout, paintScreen } =
   await import("../src/lib/index.ts");

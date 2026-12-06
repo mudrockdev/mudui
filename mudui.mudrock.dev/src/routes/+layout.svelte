@@ -33,6 +33,7 @@
 			</a>
 			<nav aria-label="Main">
 				<ul class="flex items-center gap-1">
+					<li><a class="btn font-medium btn-ghost btn-sm" href="/components">Components</a></li>
 					<li><a class="btn font-medium btn-ghost btn-sm" href="/gallery">Gallery</a></li>
 					<li>
 						<a class="btn font-medium btn-ghost btn-sm" href={links.api} data-sveltekit-reload>
@@ -65,6 +66,7 @@
 		>
 			<p>mudui is open source under the MIT licence.</p>
 			<ul class="flex flex-wrap gap-6">
+				<li><a class="hover:text-base-content" href="/components">Components</a></li>
 				<li><a class="hover:text-base-content" href="/gallery">Gallery</a></li>
 				<li>
 					<a class="hover:text-base-content" href={links.api} data-sveltekit-reload>

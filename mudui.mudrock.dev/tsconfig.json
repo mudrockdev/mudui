@@ -1,7 +1,9 @@
 {
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"strict": true
+		"strict": true,
+		// demos import "mudui" as apps do; here it's the library's source, as in vite.config.ts
+		"paths": { "mudui": ["../src/lib/index.ts"] }
 	},
 	"include": ["src", "vite.config.ts"]
 }

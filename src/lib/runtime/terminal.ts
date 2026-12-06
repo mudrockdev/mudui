@@ -44,12 +44,37 @@ export const sequences = {
   reset: `${ESC}0m`,
 };
 
-function detect_color_depth(
+/** Colour depths from fewest to most colours */
+const DEPTHS: ColorDepth[] = ["none", "16", "256", "truecolor"];
+
+/**
+ * How many colours a terminal shows, from its environment variables:
+ * `NO_COLOR`, `COLORTERM`, `TERM` and the variables of terminals known to have
+ * truecolor. Output that isn't a terminal gets no colour.
+ *
+ * `FORCE_COLOR` turns colour on anyway, with at least `1` 16 colours, `2` 256
+ * or `3` truecolor (any other value means 16). `FORCE_COLOR=0` turns it off.
+ */
+export function detectColorDepth(
   env: Record<string, string | undefined>,
-  is_tty: boolean,
+  isTTY: boolean,
 ): ColorDepth {
   if ("NO_COLOR" in env && env.NO_COLOR !== "") return "none";
-  if (env.FORCE_COLOR === "0") return "none";
+  const force = env.FORCE_COLOR;
+  if (force === "0" || force === "false") return "none";
+  if (force === undefined && !isTTY) return "none";
+
+  const detected = terminalColorDepth(env);
+  const forced: ColorDepth =
+    force === "3" ? "truecolor" : force === "2" ? "256" : "16";
+  if (force === undefined) return detected;
+  return DEPTHS.indexOf(forced) > DEPTHS.indexOf(detected) ? forced : detected;
+}
+
+/** The colours a terminal shows, judged by its name and variables */
+function terminalColorDepth(
+  env: Record<string, string | undefined>,
+): ColorDepth {
   if (env.COLORTERM === "truecolor" || env.COLORTERM === "24bit")
     return "truecolor";
   if (/^(xterm-kitty|xterm-ghostty|wezterm|alacritty)$/.test(env.TERM ?? ""))
@@ -61,7 +86,6 @@ function detect_color_depth(
   )
     return "truecolor";
   if (/256/.test(env.TERM ?? "")) return "256";
-  if (!is_tty && !env.FORCE_COLOR) return "none";
   return "16";
 }
 
@@ -95,8 +119,7 @@ export class NodeTerminal implements Terminal {
     this.stdin = options.stdin ?? process.stdin;
     this.stdout = options.stdout ?? process.stdout;
     this.colorDepth =
-      options.colorDepth ??
-      detect_color_depth(process.env, !!this.stdout.isTTY);
+      options.colorDepth ?? detectColorDepth(process.env, !!this.stdout.isTTY);
   }
 
   get columns(): number {

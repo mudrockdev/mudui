@@ -113,10 +113,13 @@ export async function create({
       start: "bun src/main.ts",
       test: "bun test",
       format: "bun fmt --write .",
-      "build:windows": "bun build.ts windows",
-      "build:linux": "bun build.ts linux",
-      "build:darwin": "bun build.ts darwin",
-      "build:npm": "bun build.ts npm",
+      // `mudui build` takes targets and options; see `mudui build --help`
+      build: "mudui build",
+      "build:linux": "mudui build linux",
+      "build:windows": "mudui build windows",
+      "build:darwin": "mudui build darwin",
+      "build:npm": "mudui build npm",
+      "build:aot": "mudui build --aot --bun canary",
       prepublishOnly: "bun run test && bun run build:npm",
     },
     // everything is bundled into the builds, so nothing is needed at runtime

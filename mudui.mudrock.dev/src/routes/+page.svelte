@@ -25,7 +25,9 @@
 		},
 		{
 			title: 'Over 30 components',
-			text: 'Panels, tabs, tables, trees, text inputs, selects, modals, toasts, a command palette, charts and more.'
+			text: 'Panels, tabs, tables, trees, text inputs, selects, modals, toasts, a command palette, charts and more.',
+			href: '/components',
+			link: 'Try them in the browser'
 		},
 		{
 			title: 'Keyboard and mouse',
@@ -105,6 +107,9 @@
 					<div class="card-body">
 						<h3 class="card-title text-xl">{feature.title}</h3>
 						<p class="text-base-content/70">{feature.text}</p>
+						{#if feature.href}
+							<a class="link font-medium link-primary" href={feature.href}>{feature.link}</a>
+						{/if}
 					</div>
 				</li>
 			{/each}

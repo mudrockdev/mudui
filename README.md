@@ -149,6 +149,8 @@ Use `bind:this` to get at an element: it binds the `TElement` (e.g. to pass it t
 
 ## Components
 
+Every component has a live demo, running in the browser, with its code on [mudui.mudrock.dev/components](https://mudui.mudrock.dev/components).
+
 **Layout and display**
 
 | Component                                             | Purpose                                                                                                                               |
@@ -281,6 +283,105 @@ render(App, { props: { file: args[0], ...options } });
 - `.command(name, description)` adds a subcommand, which has its own arguments, options and `.action((...args, options, command) => {})`. Use `parseAsync()` for async actions, and `command.optsWithGlobals()` for the parent's options too.
 - Invalid arguments print an error and exit with code 2; `.error(message)` does the same for checks after parsing. `.addHelpText("after", text)` extends the help.
 - In tests, `.exitOverride()` throws a `CommandExit` instead of exiting, and `.configureOutput({ writeOut, writeErr })` captures the output.
+- `.configureOutput({ colors: "auto" })` colours the help and errors when the output is a terminal. It's off by default.
+
+### Colours
+
+`colors` from `mudui/cli` styles text for the terminal, in the style of [chalk](https://www.npmjs.com/package/chalk), with Bun's own colour support:
+
+```ts
+import { colors, createColors } from "mudui/cli";
+
+console.log(colors.green("✓ built"), "in 1.2s");
+console.log(colors.bold.red("error:"), "the file doesn't exist");
+console.log(
+  colors.color("orange")("any CSS colour"),
+  colors.hex("#8b5cf6")("or hex"),
+);
+console.log(colors.bgRgb(30, 58, 138).white(" info "));
+
+const out = createColors({ level: options.color }); // for a --color / --no-color option
+```
+
+- Styles chain (`colors.bold.underline.cyan`) and nest: text after an inner style keeps the outer one.
+- Styles: `bold`, `dim`, `italic`, `underline`, `inverse`, `hidden`, `strikethrough` and `overline`. Colours: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` and `gray`, their `…Bright` versions, and `bg…` for each.
+- `color()`, `hex()` and `rgb()` take any colour `Bun.color` understands, and `bgColor()`, `bgHex()` and `bgRgb()` do the same for backgrounds. They are toned down to what the terminal shows: 16, 256 or millions of colours.
+- `colors` is off when standard output isn't a terminal. It follows `NO_COLOR` and `FORCE_COLOR` (`1`, `2` or `3` for at least 16, 256 or millions of colours). `createColors({ level })` chooses: `true`, `false`, `"16"`, `"256"` or `"truecolor"`, or `createColors({ stream: process.stderr })` checks another output.
+- `colors.strip(text)` removes the codes again.
+
+## Building
+
+`mudui build` (from `mudui/build`) compiles the `.svelte` files for the terminal and bundles the app into `dist/`: single executables, which run without Bun installed, or one JavaScript file for npm.
+
+```sh
+mudui build                       # an executable for this machine
+mudui build linux darwin windows  # cross-compiled: linux-x64, darwin-arm64, windows-x64.exe
+mudui build linux-arm64-musl      # any architecture and variant
+mudui build npm                   # dist/<name>.js, which runs on Bun, for `bun publish`
+mudui build --trim                # leave the parts of Bun the app doesn't use out
+```
+
+Executables are named `<name>-<target>` and listed with their SHA-256 hashes in `dist/SHASUMS256.txt`.
+
+**Ahead of time.** `mudui build --aot` uses Bun's new ahead-of-time compiler, which turns the app into machine code. The executable starts faster and is smaller (the starter's counter goes from 109 MB to 81 MB). It's experimental: so far only Bun canary has the compiler, it only builds for the machine it runs on, and type errors stop the build.
+
+**Any Bun.** `--bun` picks the Bun that builds the app: `canary`, `latest`, a release (`1.4.5`), a pull request in Bun's repository (`#12345`), a commit (`3f9a1c2`), or the path of an executable. mudui downloads that build once into its cache, checks its checksum, and runs the build again with it. Your own Bun stays as it is. Pull requests and commits come from Bun's CI, as with Bun's own `bun-pr` tool. Set `GITHUB_TOKEN` if GitHub's rate limit gets in the way.
+
+```sh
+mudui build --aot --bun canary
+```
+
+**From a script.** Everything the command does is a function you can call and change:
+
+```ts
+// build.ts, run with `bun build.ts`
+import { build } from "mudui/build";
+
+await build({
+  targets: ["linux", "darwin", "windows", "npm"],
+  bun: "canary",
+  compile: { assets: ["./themes"] }, // any Bun.build compile option
+  config: { define: { "process.env.DEBUG": "false" } }, // any Bun.build option
+});
+```
+
+`bunBuildConfig(options, target)` returns the `Bun.build` config for a target, if you'd rather call `Bun.build` yourself. `parseTarget()`, `installBun()` and `useBun()` are exported too.
+
+## Updates
+
+`mudui/update` checks for new versions of an app and updates executables in place. It's optional: set it up in `main.ts` if you want it.
+
+```ts
+import { render } from "mudui";
+import { autoUpdate, githubReleases } from "mudui/update";
+import pkg from "../package.json" with { type: "json" };
+import App from "./App.svelte";
+
+const updates = autoUpdate({
+  name: pkg.name,
+  version: pkg.version,
+  source: githubReleases({ repo: "me/my-app" }),
+});
+
+const app = render(App);
+await app.waitUntilExit();
+await updates.report(); // "my-app was updated from 1.2.0 to 1.2.3. The new version runs next time."
+```
+
+- It checks at most once a day (`checkInterval`), in the background, and prints nothing until `report()`, after the app has exited.
+- Executables are replaced in place, all or nothing. Apps run by Bun, such as ones installed from npm, are told how to update instead.
+- **Major updates are not installed on their own.** A major update is a change of the first number (1.x to 2.0), or of the second before 1.0 (0.3 to 0.4). It is reported instead. Set `allowMajor: true` to install them, or call `updater.install(version, { allowMajor: true })` when the user asks, for example from an `update --major` command.
+- Downloads must match a checksum (`requireChecksum`, on by default). Add your own check, such as a signature, with `verify(file, release)`.
+- People can turn checks off with the `NO_UPDATE_NOTIFIER` environment variable; they are also off when `CI` is set.
+
+Sources:
+
+- `githubReleases({ repo })`: releases tagged with a version (`v1.2.0`). By default it looks for the files `mudui build` writes: the executable for the machine (`my-app-linux-x64`, or a `.zip` or `.tar.gz` of it) and `SHASUMS256.txt`. `asset` and `checksums` change the names.
+- `npmRegistry()`: versions on npm. They can't be installed in place, so people are told the `bun i -g` command.
+- `jsonManifest({ url })`: a JSON file on your own server, with a download and checksum per target.
+- Your own: any object with `releases()`, returning `{ version, download, checksum }` for each release. `download` can be a URL or a function that returns the bytes, and `checksum` can be `"sha256:…"`, `{ algorithm, hash }` or a function.
+
+For more control, `createUpdater()` gives you `check()`, `install()` and `canInstall`, without the automatic behaviour.
 
 ## Testing
 

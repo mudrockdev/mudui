@@ -18,6 +18,13 @@ Width: pages use the whole screen. `site-container` is up to 120rem wide, and th
 
 Terminal pictures: the frames on the home page are real mudui output, not mock-ups. `screens/capture.ts` renders scenes with `mudui/testing` and saves them as JSON in `src/lib/screens/`; `TerminalScreen.svelte` draws them. Run `bun run screens` after changing a scene or the library. The terminal palette is the `--term-*` variables in `layout.css`.
 
+Components: the `/components` page shows every component in the library with a live demo and its code. The demos are ordinary mudui components in `src/lib/demos/`, listed in `src/lib/catalog/` (the comment in `catalog/index.ts` explains how to add one). They run in the browser with the real mudui runtime:
+
+- `vite.config.ts` compiles the library's components (`../src/lib/`) and the demos with mudui's custom renderer, and every other component for the DOM. `"mudui"` is an alias for the library's source, and `svelte` is deduplicated, so the library and the site share one Svelte runtime.
+- mudui can't run while the site is prerendered (Svelte's server build has no custom renderers), so nothing may import `"mudui"` at the top level of a page or of a DOM component. `LiveTerminal.svelte` loads `src/lib/terminal/run-demo.ts` and the demo with dynamic imports, in the browser only.
+- `LiveTerminal.svelte` runs the app against `BrowserTerminal`, draws `app.screen` with `TerminalScreen.svelte` after each frame, and turns keys, clicks, the wheel and pasting into terminal input (`src/lib/terminal/keys.ts`).
+- `bun run test:demos` renders every demo headless at its catalog size. Run it after changing a demo or the library.
+
 Gallery: the `/gallery` page lists the projects in `src/lib/gallery.ts`. The comment at the top of that file explains how to add one.
 
 Code samples: highlighted with Shiki while the site is prerendered (`src/lib/server/highlight.ts`, called from `+page.server.ts` load functions), so no highlighter code reaches the browser. Show them with `CodeWindow.svelte`. The colours are the `--shiki-*` variables in `layout.css`.

@@ -6,6 +6,8 @@ A terminal app built with [Svelte 5](https://svelte.dev) and [mudui](https://mud
 
 - **Runtime and package manager**: Bun only. Use `bun`, `bun run`, `bun test` and `bunx`. Do not use Node, npm, pnpm or yarn.
 - **Language**: TypeScript only. Write `.ts` and `.svelte` files (with `<script lang="ts">`). Do not add `.js`, `.mjs`, `.cjs` or `.jsx` files. The one exception is build output in `dist/`.
+- **Built-in modules**: import them without `node:` (`import { tmpdir } from "os"`). The app runs on Bun only.
+- **Dependencies**: use Bun's own APIs first, then Node's built-in modules, and add a package only for something big.
 - **Modules**: ESM only. Use `import` and `export`, never `require()` or `module.exports`. Import local files with their real extension (`import { cli } from "./cli.ts"`).
 - **Svelte**: Svelte 5 with runes (`$state`, `$derived`, `$effect`, `$props`). Do not use Svelte 4 syntax such as `export let` or `$:`.
 
@@ -15,7 +17,6 @@ A terminal app built with [Svelte 5](https://svelte.dev) and [mudui](https://mud
 - `src/App.svelte`: the root component.
 - `src/cli.ts`: command line options, defined with `mudui/cli`.
 - `tests/`: tests, run with `bun test`.
-- `build.ts`: builds single executables and the npm package's CLI into `dist/`.
 - `bunfig.toml`: preloads `mudui/preload`, the Bun plugin that compiles `.svelte` files for the terminal. Keep it, or nothing will render.
 - `svelte.config.ts`: tells editors and `svelte-check` that the components use mudui's custom renderer.
 
@@ -26,8 +27,11 @@ bun run dev       # run, restarting on changes
 bun start         # run
 bun test          # test
 bun run format    # format the code
+bun run build     # a single executable for this machine, in dist/
 bun run build:npm # bundle the CLI into dist/
 ```
+
+Builds use `mudui build` (see `bunx mudui build --help`). For custom builds, write a `build.ts` that calls `build()` from `mudui/build`. Update checks are optional and come from `mudui/update`; see the README.
 
 ## Writing the UI
 

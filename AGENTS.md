@@ -11,7 +11,19 @@ We only use Bun, and we only want TypeScript. This applies everywhere in the rep
 - **Bun only.** Run things with `bun`, `bun run`, `bun test` and `bunx`. Do not add Node-specific setups, npm, pnpm or yarn. When a tool would run on Node (for example a package's binary), run it on Bun with `bun --bun x <tool>`.
 - **ESM only.** Use `import` and `export`. Never use `require()`, `module.exports` or `__dirname`. Use `import.meta.dir` and `import.meta.path` instead of `__dirname` and `__filename`. Every `package.json` has `"type": "module"`.
 - **TypeScript files only.** Write `.ts` files, and `.svelte` files with `<script lang="ts">`. Do not add `.js`, `.mjs`, `.cjs` or `.jsx` files, including config files (`svelte.config.ts`, not `svelte.config.js`) and tool plugins (`docs/svelte-components.ts`). Generated output is the only exception: `dist/`, `build/`, `.svelte-kit/` and the API docs in `mudui.mudrock.dev/static/api/`.
+- **Built-in modules without `node:`.** Import them by their bare names: `import { tmpdir } from "os"`, `"fs/promises"`, `"path"`, `"url"`. Never write `node:os` and the like. We only support Bun, not Node or Deno.
 - **Import specifiers.** Inside `src/lib/`, imports end in `.js` (`./runtime/app.js`) even though the files are `.ts`. That is what the published package in `dist/` needs, so keep it. Everywhere else (tests, examples, the template, the website), import with the real `.ts` extension.
+
+## Bun first, then Node, then a package
+
+When you need something, look for it in this order:
+
+1. **Bun's own APIs**: `Bun.file`, `Bun.write`, `Bun.spawn`, `Bun.Glob`, `Bun.Archive`, `Bun.CryptoHasher`, `Bun.semver`, `Bun.color`, `Bun.stringWidth` and so on.
+2. **Node's built-in modules**, which Bun implements (`fs/promises`, `path`, `os`), when Bun has nothing for it.
+3. **A popular package**, only when the job is really big, such as a compiler or a parser for a whole language.
+4. Otherwise, **write it yourself**. Small helpers don't justify a dependency.
+
+mudui has no runtime dependencies besides Svelte, and adding one needs a good reason.
 
 ## About mudui
 
@@ -27,6 +39,10 @@ Repository layout:
   - `components/`: the UI kit (`Box`, `Text`, `Button`, `Table`, `TextInput` and the rest)
   - `testing/`: headless test helpers (`mudui/testing`)
   - `cli/`: dependency-free command line parsing (`mudui/cli`)
+  - `build/`: builds apps into executables or an npm file, with any Bun version (`mudui/build`)
+  - `update/`: update checks and self-updates for apps (`mudui/update`)
+  - `bin/`: the `mudui` command (`mudui build`)
+  - `internal/`: helpers shared by `build/` and `update/` (downloads, checksums, archives); not exported
   - `bun/`: the Bun plugin and preload (`mudui/plugin`, `mudui/preload`)
 - `tests/`: library tests (`bun run test`)
 - `examples/taskboard/`: an example app built with mudui
@@ -45,7 +61,7 @@ Write everything for a person to read, not just for a machine to accept. This ap
 - Pick clear, descriptive names. Avoid abbreviations that are not obvious.
 - Doc comments on public APIs and component props should explain what the value is for, its default, and any gotchas. They end up in the API reference at mudui.mudrock.dev/api, so write them for users of the library.
 - Error messages should say what went wrong and what the person can do about it.
-- Keep code easy to follow: small functions, no clever tricks when a simple version works, and a comment when the *why* is not obvious.
+- Keep code easy to follow: small functions, no clever tricks when a simple version works, and a comment when the _why_ is not obvious.
 - Do not leave generated-looking filler, placeholder text or unexplained magic values.
 
 ---

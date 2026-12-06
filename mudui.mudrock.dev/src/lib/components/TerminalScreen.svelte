@@ -74,6 +74,7 @@
 	style:background="var(--term-bg)"
 >
 	<div
+		data-terminal-grid
 		class="p-4 font-mono leading-[1.2]"
 		style:color="var(--term-fg)"
 		style:font-size="clamp(0.3rem, (100cqw - 2rem) / {screen.width * 0.61}, 0.9375rem)"

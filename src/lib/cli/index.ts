@@ -24,8 +24,23 @@
  * await program.parseAsync();
  * ```
  *
+ * Colour output with `colors` (in the style of chalk), and colour the help and
+ * errors with `configureOutput({ colors: "auto" })`.
+ *
  * @module mudui/cli
  */
+
+import { createColors, type Colors } from "./colors.js";
+
+export {
+  colorLevel,
+  colors,
+  createColors,
+  type ColorValue,
+  type Colors,
+  type ColorsOptions,
+  type StyleName,
+} from "./colors.js";
 
 // ---- types inferred from flags --------------------------------------------------------------
 
@@ -123,6 +138,11 @@ export interface OutputConfig {
   writeOut?: (text: string) => void;
   /** Errors (default: stderr) */
   writeErr?: (text: string) => void;
+  /**
+   * Colour the help and errors: `true`, `false`, or `"auto"` for colour when
+   * the output is a terminal that shows it (see `colorLevel`). Default `false`.
+   */
+  colors?: boolean | "auto";
 }
 
 /** Thrown instead of exiting after `exitOverride()` */
@@ -164,6 +184,8 @@ interface Settings {
   exitOverride: boolean;
   writeOut: (text: string) => void;
   writeErr: (text: string) => void;
+  /** Styles for help and errors; without colour unless `configureOutput({ colors })` asks */
+  style: Colors;
 }
 
 const camel = (s: string) =>
@@ -228,18 +250,18 @@ function details(config: OptionConfig): string {
   return parts.length ? `(${parts.join(", ")})` : "";
 }
 
-function table(title: string, rows: [string, string][]): string {
+function table(title: string, rows: [string, string][], style: Colors): string {
   if (!rows.length) return "";
   const width = Math.max(...rows.map(([term]) => term.length));
   const indent = " ".repeat(width + 4);
   const body = rows
     .map(([term, text]) =>
       text
-        ? `  ${term.padEnd(width)}  ${text.replaceAll("\n", `\n${indent}`)}`
-        : `  ${term}`,
+        ? `  ${style.cyan(term)}${" ".repeat(width - term.length)}  ${text.replaceAll("\n", `\n${indent}`)}`
+        : `  ${style.cyan(term)}`,
     )
     .join("\n");
-  return `${title}:\n${body}\n`;
+  return `${style.bold(`${title}:`)}\n${body}\n`;
 }
 
 // ---- Command --------------------------------------------------------------------------------
@@ -272,6 +294,7 @@ export class Command<A extends unknown[] = [], O = {}> {
           exitOverride: false,
           writeOut: (text) => process.stdout.write(text),
           writeErr: (text) => process.stderr.write(text),
+          style: createColors({ level: false }),
         };
   }
 
@@ -383,6 +406,11 @@ export class Command<A extends unknown[] = [], O = {}> {
   configureOutput(output: OutputConfig): this {
     if (output.writeOut) this.#settings.writeOut = output.writeOut;
     if (output.writeErr) this.#settings.writeErr = output.writeErr;
+    if (output.colors !== undefined) {
+      this.#settings.style = createColors({
+        level: output.colors === "auto" ? undefined : output.colors,
+      });
+    }
     return this;
   }
 
@@ -422,6 +450,7 @@ export class Command<A extends unknown[] = [], O = {}> {
 
   /** The generated help */
   helpInformation(): string {
+    const style = this.#settings.style;
     const args = this.#arguments.some((a) => a.description)
       ? table(
           "Arguments",
@@ -429,6 +458,7 @@ export class Command<A extends unknown[] = [], O = {}> {
             a.name,
             [a.description, details(a.config)].filter(Boolean).join(" "),
           ]),
+          style,
         )
       : "";
     const options = table(
@@ -437,19 +467,24 @@ export class Command<A extends unknown[] = [], O = {}> {
         o.display,
         [o.description, details(o.config)].filter(Boolean).join(" "),
       ]),
+      style,
     );
     const commands = this.#commands.length
-      ? table("Commands", [
-          ...this.#commands.map((c): [string, string] => [
-            [c.#name, ...c.#usageParts()].join(" "),
-            c.#description,
-          ]),
-          ["help [command]", "print help for a command"],
-        ])
+      ? table(
+          "Commands",
+          [
+            ...this.#commands.map((c): [string, string] => [
+              [c.#name, ...c.#usageParts()].join(" "),
+              c.#description,
+            ]),
+            ["help [command]", "print help for a command"],
+          ],
+          style,
+        )
       : "";
     return [
       this.#helpText.before,
-      `Usage: ${this.#fullName()} ${this.#usage ?? this.#usageParts().join(" ")}\n`,
+      `${style.bold("Usage:")} ${this.#fullName()} ${this.#usage ?? this.#usageParts().join(" ")}\n`,
       this.#description && `${this.#description}\n`,
       args,
       options,
@@ -529,7 +564,7 @@ export class Command<A extends unknown[] = [], O = {}> {
 
   #fail(message: string): never {
     this.#settings.writeErr(
-      `error: ${message}\nRun '${this.#fullName()} --help' for usage.\n`,
+      `${this.#settings.style.bold.red("error:")} ${message}\nRun '${this.#fullName()} --help' for usage.\n`,
     );
     this.#exit(2, "error", message);
   }
