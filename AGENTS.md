@@ -4,6 +4,50 @@
 - **Package Manager**: bun
 - **Add-ons**: ai-tools
 
+## Bun, ESM and TypeScript only
+
+We only use Bun, and we only want TypeScript. This applies everywhere in the repository: the library, tests, benchmarks, examples, the `create-mudui` starter and its template, the docs tooling and the website.
+
+- **Bun only.** Run things with `bun`, `bun run`, `bun test` and `bunx`. Do not add Node-specific setups, npm, pnpm or yarn. When a tool would run on Node (for example a package's binary), run it on Bun with `bun --bun x <tool>`.
+- **ESM only.** Use `import` and `export`. Never use `require()`, `module.exports` or `__dirname`. Use `import.meta.dir` and `import.meta.path` instead of `__dirname` and `__filename`. Every `package.json` has `"type": "module"`.
+- **TypeScript files only.** Write `.ts` files, and `.svelte` files with `<script lang="ts">`. Do not add `.js`, `.mjs`, `.cjs` or `.jsx` files, including config files (`svelte.config.ts`, not `svelte.config.js`) and tool plugins (`docs/svelte-components.ts`). Generated output is the only exception: `dist/`, `build/`, `.svelte-kit/` and the API docs in `mudui.mudrock.dev/static/api/`.
+- **Import specifiers.** Inside `src/lib/`, imports end in `.js` (`./runtime/app.js`) even though the files are `.ts`. That is what the published package in `dist/` needs, so keep it. Everywhere else (tests, examples, the template, the website), import with the real `.ts` extension.
+
+## About mudui
+
+mudui is a terminal renderer and UI kit for Svelte 5. People write ordinary Svelte components and mudui renders them to the terminal. It is built on Svelte's experimental custom renderer API, and it needs Bun.
+
+How it works: a Bun plugin compiles `.svelte` files with `experimental.customRenderer`. The compiled components build a small node tree instead of DOM nodes. mudui lays that tree out with a flexbox-like engine, paints it into a cell buffer, and writes only the changed cells to the terminal. See "How it works" in `README.md` for the full pipeline.
+
+Repository layout:
+
+- `src/lib/`: the library, published as `mudui`
+  - `renderer/`: the custom renderer, node tree, layout, paint, screen diffing and text measuring
+  - `runtime/`: the app loop, input parsing, events, focus, terminals, toasts and dialogs
+  - `components/`: the UI kit (`Box`, `Text`, `Button`, `Table`, `TextInput` and the rest)
+  - `testing/`: headless test helpers (`mudui/testing`)
+  - `cli/`: dependency-free command line parsing (`mudui/cli`)
+  - `bun/`: the Bun plugin and preload (`mudui/plugin`, `mudui/preload`)
+- `tests/`: library tests (`bun run test`)
+- `examples/taskboard/`: an example app built with mudui
+- `packages/create-mudui/`: the `bun create mudui` starter
+- `bench/`: rendering benchmarks (`bun run bench`)
+- `docs/`: TypeDoc config and the plugin that documents Svelte component props
+- `mudui.mudrock.dev/`: the project website, a static SvelteKit site. `bun run build` there also builds the API reference into `/api`.
+
+Useful commands (from the repository root): `bun run test`, `bun run check`, `bun run docs`, `bun run example`, `bun run bench`, `bun run prepack`.
+
+## Everything should be human readable
+
+Write everything for a person to read, not just for a machine to accept. This applies to code, comments, doc comments, the README, the generated API docs, test names, error messages, CLI output, commit messages and pull requests.
+
+- Use plain, simple words and short sentences. Say what something does, not how impressive it is.
+- Pick clear, descriptive names. Avoid abbreviations that are not obvious.
+- Doc comments on public APIs and component props should explain what the value is for, its default, and any gotchas. They end up in the API reference at mudui.mudrock.dev/api, so write them for users of the library.
+- Error messages should say what went wrong and what the person can do about it.
+- Keep code easy to follow: small functions, no clever tricks when a simple version works, and a comment when the *why* is not obvious.
+- Do not leave generated-looking filler, placeholder text or unexplained magic values.
+
 ---
 
 You are able to use the Svelte MCP server, where you have access to comprehensive Svelte 5 and SvelteKit documentation. Here's how to use the available tools effectively:

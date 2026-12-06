@@ -1,3 +1,10 @@
+/**
+ * Svelte 5 terminal renderer and UI kit: the app runtime, renderer primitives,
+ * theme and components.
+ *
+ * @module mudui
+ */
+
 // Runtime
 export { App, render, type RenderOptions } from "./runtime/app.js";
 export { useApp, useInput, useTerminalSize } from "./runtime/context.js";

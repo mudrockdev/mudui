@@ -5,7 +5,10 @@
  * import its default export and use it instead of the DOM. The renderer only
  * maintains the node tree; the app runtime (`../runtime/app.ts`) lays it out and
  * paints it to the terminal whenever it changes.
+ *
+ * @module mudui/renderer
  */
+
 import { createRenderer } from "svelte/renderer";
 import { TComment, TElement, TFragment, TText } from "./nodes.js";
 

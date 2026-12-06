@@ -7,7 +7,10 @@
  * t.press('Enter');
  * expect(t.frame()).toContain('count: 1');
  * ```
+ *
+ * @module mudui/testing
  */
+
 import type { Component } from "svelte";
 import { App } from "../runtime/app.js";
 import { keySequence } from "../runtime/input.js";

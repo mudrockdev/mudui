@@ -67,6 +67,9 @@ const RENAMES: Record<string, string> = {
   "_bunfig.toml": "bunfig.toml",
 };
 
+/** Files where `{{name}}` is replaced with the package name */
+const TEMPLATED = new Set(["README.md", "AGENTS.md"]);
+
 export interface Options {
   dir: string;
   mudui?: string;
@@ -90,7 +93,7 @@ export async function create({
     const path = file.replaceAll("\\", "/");
     const source = Bun.file(`${template}/${path}`);
     const out = `${target}/${RENAMES[path] ?? path}`;
-    if (path === "README.md") {
+    if (TEMPLATED.has(path)) {
       await Bun.write(out, (await source.text()).replaceAll("{{name}}", name));
     } else {
       await Bun.write(out, source);

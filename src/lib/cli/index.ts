@@ -23,6 +23,8 @@
  *   .action((dir, options) => serve(dir));
  * await program.parseAsync();
  * ```
+ *
+ * @module mudui/cli
  */
 
 // ---- types inferred from flags --------------------------------------------------------------

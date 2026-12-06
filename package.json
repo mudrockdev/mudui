@@ -78,7 +78,8 @@
     "check:ts": "svelte-kit sync && node_modules/@typescript/native/bin/tsc --noEmit -p .",
     "example": "bun run --cwd examples/taskboard start",
     "bench": "bun bench/run.ts",
-    "format": "bun fmt --write ."
+    "format": "bun fmt --write .",
+    "docs": "svelte-kit sync && svelte-package && bun --bun x typedoc --options docs/typedoc.json"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^9.0.0",
@@ -90,6 +91,7 @@
     "publint": "^0.3.25",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
+    "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "vite": "^8.4.1"
   },

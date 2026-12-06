@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="text-scale" content="scale" />
+		<script>
+			// Apply a saved light or dark theme before the first paint.
+			// Keep the key in sync with THEME_KEY in src/lib/theme.svelte.ts.
+			try {
+				const theme = localStorage.getItem('mudrock_theme');
+				if (theme === 'light' || theme === 'dark')
+					document.documentElement.dataset.theme = theme === 'dark' ? 'mudrock-dark' : 'mudrock';
+			} catch {}
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

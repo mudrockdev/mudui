@@ -1,0 +1,37 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "mudui",
+  "entryPoints": [
+    "../dist/index.d.ts",
+    "../dist/renderer/index.d.ts",
+    "../dist/testing/index.d.ts",
+    "../dist/cli/index.d.ts",
+    "../dist/bun/plugin.d.ts",
+    "../dist/bun/preload.d.ts"
+  ],
+  "tsconfig": "./tsconfig.json",
+  "plugin": ["./svelte-components.ts"],
+  "out": "../mudui.mudrock.dev/static/api",
+  "readme": "none",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "includeVersion": true,
+  "disableSources": true,
+  "hostedBaseUrl": "https://mudui.mudrock.dev/api/",
+  "navigationLinks": {
+    "Home": "https://mudui.mudrock.dev",
+    "GitHub": "https://github.com/mudrockdev/mudui"
+  },
+  "highlightLanguages": [
+    "bash",
+    "javascript",
+    "json",
+    "svelte",
+    "toml",
+    "typescript"
+  ],
+  "sort": ["kind", "alphabetical"],
+  "validation": {
+    "notExported": false
+  }
+}

@@ -9,7 +9,10 @@
  * It also makes Svelte load its client runtime (the one that supports custom
  * renderers), as the `svelte-custom-renderer` resolve condition would, so no
  * command-line flags are needed.
+ *
+ * @module mudui/plugin
  */
+
 import type { BunPlugin } from "bun";
 import { compile, compileModule, parse } from "svelte/compiler";
 

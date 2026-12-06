@@ -58,4 +58,4 @@ mudtasks is also the test ground for mudui: it uses every component and hook in 
 
 - `bunfig.toml` preloads `mudui/preload`, which compiles `.svelte` files with Svelte's `experimental.customRenderer` pointing at mudui's renderer.
 - Scripts pass `--conditions=mudui-source`, which only matters inside this repo: it resolves `mudui` to its sources rather than `dist/`.
-- `svelte.config.js` tells editors and `svelte-check` that these components use a custom renderer.
+- `svelte.config.ts` tells editors and `svelte-check` that these components use a custom renderer.

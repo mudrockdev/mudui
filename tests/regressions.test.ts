@@ -3,6 +3,7 @@
  * they stay fixed.
  */
 import { describe, expect, test } from "bun:test";
+import { PassThrough } from "node:stream";
 import { NodeTerminal, render, toastStore } from "../src/lib/index.ts";
 import Counter from "./fixtures/Counter.svelte";
 import { renderTest } from "../src/lib/testing/index.ts";
@@ -99,8 +100,6 @@ describe("Toaster", () => {
 describe("the terminal going away (window closed, ssh dropped)", () => {
   // a tty whose writes fail with EIO once it's closed, like a deleted pty
   function dead_tty() {
-    const { PassThrough } =
-      require("node:stream") as typeof import("node:stream");
     const stdin = Object.assign(new PassThrough(), {
       isTTY: true,
       isRaw: false,

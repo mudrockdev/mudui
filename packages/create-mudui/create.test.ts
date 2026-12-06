@@ -20,6 +20,7 @@ describe("create-mudui", () => {
 
     expect(list(dir)).toEqual([
       ".gitignore",
+      "AGENTS.md",
       "README.md",
       "build.ts",
       "bunfig.toml",
@@ -28,7 +29,7 @@ describe("create-mudui", () => {
       "src/App.svelte",
       "src/cli.ts",
       "src/main.ts",
-      "svelte.config.js",
+      "svelte.config.ts",
       "tests",
       "tests/App.test.ts",
       "tests/cli.test.ts",
@@ -58,6 +59,7 @@ describe("create-mudui", () => {
       "bun run test && bun run build:npm",
     );
     expect(await read(`${dir}/README.md`)).toStartWith("# my-app\n");
+    expect(await read(`${dir}/AGENTS.md`)).toStartWith("# my-app\n");
     expect(await read(`${dir}/.gitignore`)).toBe(
       await read(`${import.meta.dir}/template/_gitignore`),
     );

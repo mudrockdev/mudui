@@ -7,7 +7,10 @@
  * [test]
  * preload = ["mudui/preload"]
  * ```
+ *
+ * @module mudui/preload
  */
+
 import { plugin } from "bun";
 import { mudui } from "./plugin.js";
 
