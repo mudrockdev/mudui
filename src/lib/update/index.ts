@@ -33,24 +33,8 @@
  *
  * @module mudui/update
  */
-import { mkdir } from "fs/promises";
-import { basename, dirname, join } from "path";
-import {
-  executableFileName,
-  hostTarget,
-  targetName,
-} from "../build/targets.js";
-import {
-  archiveFormat,
-  cacheDirectory,
-  download,
-  extractFile,
-  verifyChecksum,
-} from "../internal/files.js";
-import { removeOldExecutables, replaceExecutable } from "./install.js";
-import type { Release, SourceContext, UpdateSource } from "./sources.js";
-import { isMajorUpdate, isNewer, isPrerelease } from "./versions.js";
-
+// Re-exports come first: the module comment above stays with them in the
+// generated .d.ts, which leaves out imports that are only used at run time
 export {
   githubReleases,
   jsonManifest,
@@ -72,6 +56,24 @@ export {
 } from "./versions.js";
 export { replaceExecutable } from "./install.js";
 export type { Checksum, ChecksumAlgorithm } from "../internal/files.js";
+
+import { mkdir } from "fs/promises";
+import { basename, dirname, join } from "path";
+import {
+  executableFileName,
+  hostTarget,
+  targetName,
+} from "../build/targets.js";
+import {
+  archiveFormat,
+  cacheDirectory,
+  download,
+  extractFile,
+  verifyChecksum,
+} from "../internal/files.js";
+import { removeOldExecutables, replaceExecutable } from "./install.js";
+import type { Release, SourceContext, UpdateSource } from "./sources.js";
+import { isMajorUpdate, isNewer, isPrerelease } from "./versions.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
