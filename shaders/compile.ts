@@ -568,6 +568,32 @@ function pass_name(file: string, folder: string): string {
     .join("");
 }
 
+/**
+ * Formats generated TypeScript the way `bun format` does, so formatting the
+ * repository leaves the generated files alone and `--check` keeps matching
+ * them. `path` is where the file goes, so the project's settings apply.
+ */
+async function format_typescript(
+  path: string,
+  source: string,
+): Promise<string> {
+  const formatter = Bun.spawn(
+    [process.execPath, "fmt", "--no-script", "--stdin-filepath", path],
+    { cwd: ROOT, stdin: new Blob([source]), stdout: "pipe", stderr: "pipe" },
+  );
+  const [formatted, errors, exitCode] = await Promise.all([
+    new Response(formatter.stdout).text(),
+    new Response(formatter.stderr).text(),
+    formatter.exited,
+  ]);
+  if (exitCode !== 0) {
+    throw new Error(
+      `bun fmt couldn't format the code generated for ${relative(ROOT, path)}:\n${errors}`,
+    );
+  }
+  return formatted;
+}
+
 // ---------------------------------------------------------------------------
 
 const shaderc = load_shaderc();
@@ -632,6 +658,7 @@ for (const target of OUTPUTS) {
     console.log(`${shader.file}: ${spirv.length} bytes of SPIR-V`);
   }
   const path = join(ROOT, target.file);
+  output = await format_typescript(path, output);
   if (checking) {
     const file = Bun.file(path);
     if (!(await file.exists()) || (await file.text()) !== output) {
