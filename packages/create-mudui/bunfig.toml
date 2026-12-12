@@ -1,0 +1,4 @@
+[test]
+# The templates' tests belong to the generated projects: they need the
+# project's own node_modules, so they can't run here
+pathIgnorePatterns = ["template/**", "template-i18n/**"]

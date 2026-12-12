@@ -10,7 +10,7 @@ We only use Bun, and we only want TypeScript. This applies everywhere in the rep
 
 - **Bun only.** Run things with `bun`, `bun run`, `bun test` and `bunx`. Do not add Node-specific setups, npm, pnpm or yarn. When a tool would run on Node (for example a package's binary), run it on Bun with `bun --bun x <tool>`.
 - **ESM only.** Use `import` and `export`. Never use `require()`, `module.exports` or `__dirname`. Use `import.meta.dir` and `import.meta.path` instead of `__dirname` and `__filename`. Every `package.json` has `"type": "module"`.
-- **TypeScript files only.** Write `.ts` files, and `.svelte` files with `<script lang="ts">`. Do not add `.js`, `.mjs`, `.cjs` or `.jsx` files, including config files (`svelte.config.ts`, not `svelte.config.js`) and tool plugins (`docs/svelte-components.ts`). Generated output is the only exception: `dist/`, `build/`, `.svelte-kit/` and the API docs in `mudui.mudrock.dev/static/api/`.
+- **TypeScript files only.** Write `.ts` files, and `.svelte` files with `<script lang="ts">`. Do not add `.js`, `.mjs`, `.cjs` or `.jsx` files, including config files (`svelte.config.ts`, not `svelte.config.js`) and tool plugins (`docs/svelte-components.ts`). Generated output is the only exception: `dist/`, `build/`, `.svelte-kit/`, the API docs in `mudui.mudrock.dev/static/api/`, and the `paraglide/` folders that Paraglide JS compiles messages into (it only writes JavaScript with `.d.ts` files). Paraglide's own config is a `.ts` file: `project.inlang/paraglide.config.ts`.
 - **Built-in modules without `node:`.** Import them by their bare names: `import { tmpdir } from "os"`, `"fs/promises"`, `"path"`, `"url"`. Never write `node:os` and the like. We only support Bun, not Node or Deno.
 - **Import specifiers.** Inside `src/lib/`, imports end in `.js` (`./runtime/app.js`) even though the files are `.ts`. That is what the published package in `dist/` needs, so keep it. Everywhere else (tests, examples, the template, the website), import with the real `.ts` extension.
 
@@ -42,6 +42,7 @@ Repository layout:
   - `build/`: builds apps into executables or an npm file, with any Bun version (`mudui/build`)
   - `update/`: update checks and self-updates for apps (`mudui/update`)
   - `tray/`: system tray icons (`mudui/tray`): a D-Bus client on Linux, `bun:ffi` on Windows and macOS
+  - `i18n/`: translations with Paraglide JS (`mudui/i18n`). `@inlang/paraglide-js` is an optional peer dependency; mudui never imports it, it works with the runtime that each app compiles
   - `bin/`: the `mudui` command (`mudui build`)
   - `internal/`: helpers shared by `build/` and `update/` (downloads, checksums, archives); not exported
   - `bun/`: the Bun plugin and preload (`mudui/plugin`, `mudui/preload`)

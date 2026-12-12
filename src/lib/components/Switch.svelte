@@ -1,16 +1,23 @@
 <script lang="ts">
+  import { stringWidth } from "../renderer/text.js";
   import type { KeyEvent } from "../runtime/events.js";
   import { getTheme } from "../theme.js";
 
   let {
     checked = $bindable(false),
     label = "",
+    onText = "on",
+    offText = "off",
     disabled = false,
     autofocus = false,
     onchange,
   }: {
     checked?: boolean;
     label?: string;
+    /** The word shown when the switch is on. Default "on". */
+    onText?: string;
+    /** The word shown when the switch is off. Default "off". */
+    offText?: string;
     disabled?: boolean;
     autofocus?: boolean;
     onchange?: (checked: boolean) => void;
@@ -18,6 +25,15 @@
 
   const theme = getTheme();
   let focused = $state(false);
+
+  // Pad the shorter word, so the label doesn't move when the switch flips
+  const stateWidth = $derived(
+    Math.max(stringWidth(onText), stringWidth(offText)),
+  );
+  const stateText = $derived.by(() => {
+    const text = checked ? onText : offText;
+    return text + " ".repeat(stateWidth - stringWidth(text));
+  });
 
   function set(next: boolean) {
     if (disabled || next === checked) return;
@@ -53,6 +69,6 @@
   <txt
     wrap="none"
     color={disabled ? theme.muted : focused ? theme.accent : undefined}
-    bold={focused}>{" "}{checked ? "on " : "off"}{label ? ` ${label}` : ""}</txt
+    bold={focused}>{" "}{stateText}{label ? ` ${label}` : ""}</txt
   >
 </box>

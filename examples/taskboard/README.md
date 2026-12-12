@@ -51,8 +51,26 @@ mudtasks is also the test ground for mudui: it uses every component and hook in 
 | `src/components/Help.svelte`       | `ScrollView` with `grow`, `Collapsible` sections, `Table`                                                                                                             |
 | `src/components/StatusBar.svelte`  | `KeyHints`, `Spinner`                                                                                                                                                 |
 | `src/lib/tasks.svelte.ts`          | Runes in a `.svelte.ts` module (compiled by the same Bun plugin)                                                                                                      |
+| `src/lib/language.ts`              | `mudui/i18n`: `connectParaglide`, the terminal's language, and a Paraglide strategy for the language setting                                                          |
+| `tests/language.test.ts`           | Switching the language while the app runs                                                                                                                             |
 | `tests/app.test.ts`                | End-to-end tests with `mudui/testing`                                                                                                                                 |
 | `tests/cli.test.ts`                | Testing the command line with `exitOverride()` and `configureOutput()`                                                                                                |
+
+## Translations
+
+mudtasks is in English and Turkish, with [Paraglide JS](https://paraglidejs.com) and `mudui/i18n`. It starts in the terminal's language:
+
+```sh
+LANG=tr_TR.UTF-8 bun start --sample
+```
+
+Settings → Language changes it while the app runs, and the choice is saved with the tasks.
+
+- The messages are in `messages/en.json` and `messages/tr.json`. To add a language, add its file and list it in `project.inlang/settings.json`. The settings page lists it by its own name.
+- `bun start` and `bun test` first run `bun run i18n`, which compiles the messages into `src/paraglide/` (generated and not committed).
+- `project.inlang/paraglide.config.ts` lists the strategies Paraglide uses to pick the language: the setting, then the terminal, then English. `src/lib/language.ts` defines the first two.
+- The message format plugin is installed from npm (`@inlang/plugin-message-format`) rather than loaded from a CDN, so compiling works offline.
+- Task titles and list names are your data, so they aren't translated. Neither is the command line help.
 
 ## Setup
 

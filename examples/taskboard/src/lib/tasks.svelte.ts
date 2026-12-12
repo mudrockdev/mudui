@@ -2,6 +2,7 @@
  * The task store: plain data in, reactive state out. Persistence lives in
  * `storage.ts`; the store only knows how to change itself.
  */
+import { m } from "../paraglide/messages.js";
 
 export type Priority = "low" | "normal" | "high";
 
@@ -29,6 +30,8 @@ export interface Settings {
   autosave: number;
   /** Line numbers in the notes editor */
   lineNumbers: boolean;
+  /** A locale such as `"tr"`, or `"auto"` for the terminal's language */
+  language: string;
 }
 
 export const defaultSettings = (): Settings => ({
@@ -37,6 +40,7 @@ export const defaultSettings = (): Settings => ({
   sort: "manual",
   autosave: 0.5,
   lineNumbers: false,
+  language: "auto",
 });
 
 export const DEFAULT_TAGS = ["bug", "feature", "chore", "home", "errand"];
@@ -153,7 +157,7 @@ export class TaskStore {
       created: Date.now(),
     };
     this.tasks.push(task);
-    this.log(`Added “${title}” to ${list}`, "add");
+    this.log(m.log_added({ title, list }), "add");
     // return the reactive proxy, not the raw object, so identity checks work
     return this.tasks[this.tasks.length - 1];
   }
@@ -168,7 +172,9 @@ export class TaskStore {
     task.done = !task.done;
     task.doneAt = task.done ? Date.now() : undefined;
     this.log(
-      `${task.done ? "Finished" : "Reopened"} “${task.title}”`,
+      task.done
+        ? m.log_finished({ title: task.title })
+        : m.log_reopened({ title: task.title }),
       task.done ? "done" : "edit",
     );
   }
@@ -176,7 +182,7 @@ export class TaskStore {
   rename(id: string, title: string): void {
     const task = this.find(id);
     if (!task || !title.trim() || task.title === title.trim()) return;
-    this.log(`Renamed “${task.title}” to “${title.trim()}”`, "edit");
+    this.log(m.log_renamed({ from: task.title, to: title.trim() }), "edit");
     task.title = title.trim();
   }
 
@@ -193,14 +199,15 @@ export class TaskStore {
     if (changes.done !== undefined && changes.done !== task.done)
       task.doneAt = changes.done ? Date.now() : undefined;
     const moved = changes.list !== undefined && changes.list !== task.list;
-    if (moved) this.log(`Moved “${task.title}” to ${changes.list}`, "edit");
+    if (moved)
+      this.log(m.log_moved({ title: task.title, list: changes.list! }), "edit");
     Object.assign(task, changes);
     if (moved) {
       // a moved task goes to the end of its new list
       const index = this.tasks.indexOf(task);
       this.tasks.push(...this.tasks.splice(index, 1));
     }
-    this.log(`Updated “${task.title}”`, "edit");
+    this.log(m.log_updated({ title: task.title }), "edit");
   }
 
   cyclePriority(id: string): void {
@@ -213,7 +220,7 @@ export class TaskStore {
   remove(id: string): void {
     const index = this.tasks.findIndex((task) => task.id === id);
     if (index === -1) return;
-    this.log(`Deleted “${this.tasks[index].title}”`, "delete");
+    this.log(m.log_deleted({ title: this.tasks[index].title }), "delete");
     this.tasks.splice(index, 1);
   }
 
@@ -233,7 +240,7 @@ export class TaskStore {
     const before = this.tasks.length;
     this.tasks = this.tasks.filter((task) => task.list !== list || !task.done);
     const removed = before - this.tasks.length;
-    if (removed) this.log(`Cleared ${removed} finished in ${list}`, "delete");
+    if (removed) this.log(m.log_cleared({ count: removed, list }), "delete");
     return removed;
   }
 
@@ -241,7 +248,7 @@ export class TaskStore {
     name = name.trim();
     if (!name || this.lists.includes(name)) return null;
     this.lists.push(name);
-    this.log(`Created list ${name}`, "add");
+    this.log(m.list_created({ name }), "add");
     return name;
   }
 
@@ -249,7 +256,7 @@ export class TaskStore {
     if (this.lists.length <= 1) return;
     this.lists = this.lists.filter((list) => list !== name);
     this.tasks = this.tasks.filter((task) => task.list !== name);
-    this.log(`Deleted list ${name}`, "delete");
+    this.log(m.list_deleted({ name }), "delete");
   }
 
   toJSON(): Data {

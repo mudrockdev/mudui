@@ -9,6 +9,7 @@
     "../dist/build/index.d.ts",
     "../dist/update/index.d.ts",
     "../dist/tray/index.d.ts",
+    "../dist/i18n/index.d.ts",
     "../dist/bun/plugin.d.ts",
     "../dist/bun/preload.d.ts"
   ],

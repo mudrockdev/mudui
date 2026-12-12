@@ -20,7 +20,9 @@
     type KeyEvent,
   } from "mudui";
   import { untrack } from "svelte";
+  import { formatNumber, priorityName } from "../lib/language.ts";
   import type { Priority, Task, TaskStore } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
 
   let {
     store,
@@ -48,11 +50,15 @@
   let done = $state(initial.done);
   let list = $state(initial.list);
 
-  const priorities = [
-    { label: "High", value: "high" as const, color: theme.danger },
-    { label: "Normal", value: "normal" as const },
-    { label: "Low", value: "low" as const, color: theme.muted },
-  ];
+  const priorities = $derived([
+    {
+      label: priorityName("high"),
+      value: "high" as const,
+      color: theme.danger,
+    },
+    { label: priorityName("normal"), value: "normal" as const },
+    { label: priorityName("low"), value: "low" as const, color: theme.muted },
+  ]);
 
   function save() {
     if (!title.trim()) return;
@@ -78,7 +84,7 @@
 </script>
 
 <Modal
-  title="Task details"
+  title={m.editor_title()}
   width={narrow ? "100%" : 76}
   onclose={() => onclose(false)}
 >
@@ -87,21 +93,21 @@
     <ScrollView maxHeight={Math.max(4, size.rows - 8)} focusable={false}>
       <box row={!narrow} gap={narrow ? 1 : 3}>
         <box grow={1}>
-          <txt bold>Title</txt>
+          <txt bold>{m.field_title()}</txt>
           <TextInput
             bind:value={title}
             autofocus
-            placeholder="What needs doing?"
+            placeholder={m.title_placeholder()}
           />
           {#if !title.trim()}
-            <txt color={theme.danger}>A task needs a title</txt>
+            <txt color={theme.danger}>{m.title_required()}</txt>
           {/if}
-          <txt bold>Notes</txt>
+          <txt bold>{m.field_notes()}</txt>
           <TextArea
             bind:value={notes}
             height={5}
             lineNumbers={store.settings.lineNumbers}
-            placeholder="Anything worth remembering"
+            placeholder={m.notes_placeholder()}
             onsubmit={save}
           />
           <Slider
@@ -109,22 +115,26 @@
             min={0}
             max={8}
             step={0.5}
-            label="Estimate"
+            label={m.field_estimate()}
             showValue
-            format={(v) => (v ? `${v}h` : "none")}
+            format={(v) =>
+              v ? m.hours({ hours: formatNumber(v) }) : m.estimate_none()}
           />
-          <Checkbox bind:checked={done} label="Done" />
+          <Checkbox bind:checked={done} label={m.field_done()} />
         </box>
         <box width={narrow ? undefined : 26}>
-          <txt bold>Priority</txt>
+          <txt bold>{m.field_priority()}</txt>
           <RadioGroup items={priorities} bind:value={priority} />
-          <txt bold>Tags</txt>
+          <txt bold>{m.field_tags()}</txt>
           <MultiSelect items={store.tags} bind:value={tags} height={4} />
-          <txt bold>List <txt color={theme.muted}>({list})</txt></txt>
+          <txt bold
+            >{m.field_list()} <txt color={theme.muted}>({list})</txt></txt
+          >
           <Combobox
             items={store.lists}
             value={list}
-            placeholder="Move to…"
+            placeholder={m.list_placeholder()}
+            emptyText={m.no_matches()}
             height={3}
             onselect={(value) => (list = value)}
           />
@@ -132,12 +142,10 @@
       </box>
     </ScrollView>
     <box row gap={2}>
-      <Button label="Save" variant="primary" onclick={save} />
-      <Button label="Cancel" onclick={() => onclose(false)} />
+      <Button label={m.button_save()} variant="primary" onclick={save} />
+      <Button label={m.button_cancel()} onclick={() => onclose(false)} />
       <Spacer />
-      <txt color={theme.muted} wrap="truncate"
-        >ctrl+s save · Esc cancel · Tab next field</txt
-      >
+      <txt color={theme.muted} wrap="truncate">{m.editor_keys()}</txt>
     </box>
   </box>
 </Modal>

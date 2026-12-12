@@ -1,0 +1,14 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "greeting": "Olá, {name}!",
+  "tasks": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} tarefa restante",
+        "countPlural=other": "{count} tarefas restantes"
+      }
+    }
+  ]
+}

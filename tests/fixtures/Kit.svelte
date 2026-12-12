@@ -90,6 +90,14 @@
   {:else if show === "switch"}
     <Switch bind:checked={on} label="Wi-Fi" autofocus />
     <txt>on: {on}</txt>
+  {:else if show === "switch-text"}
+    <Switch
+      bind:checked={on}
+      label="Wi-Fi"
+      onText="açık"
+      offText="kapalı"
+      autofocus
+    />
   {:else if show === "radio"}
     <RadioGroup
       items={[

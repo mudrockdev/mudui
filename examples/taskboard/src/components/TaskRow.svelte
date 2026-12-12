@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Badge, getTheme, type MouseEvent } from "mudui";
+  import { formatNumber } from "../lib/language.ts";
   import type { Task } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
 
   let {
     task,
@@ -57,7 +59,7 @@
   {/each}
   {#if task.estimate}
     <txt wrap="none" color={highlight ? undefined : theme.muted}
-      >{" "}{task.estimate}h</txt
+      >{" "}{m.hours({ hours: formatNumber(task.estimate) })}</txt
     >
   {/if}
   {#if task.notes}
@@ -69,7 +71,7 @@
     >
   {:else if task.priority === "low"}
     <txt wrap="none" color={highlight ? undefined : theme.muted}
-      >{" "}low{" "}</txt
+      >{" "}{m.row_low()}{" "}</txt
     >
   {/if}
 </box>

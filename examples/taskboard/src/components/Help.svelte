@@ -8,58 +8,53 @@
     getTheme,
     type TableColumn,
   } from "mudui";
+  import { viewName } from "../lib/language.ts";
+  import { m } from "../paraglide/messages.js";
 
   const theme = getTheme();
 
   type Row = { key: string; action: string };
-  const columns: TableColumn<Row>[] = [
-    { key: "key", title: "Key", width: 14 },
-    { key: "action", title: "Action", grow: true },
-  ];
-  const tasks: Row[] = [
-    { key: "↑ ↓ / j k", action: "Move the cursor" },
-    { key: "n / a", action: "Add tasks (Esc when done)" },
-    { key: "space / x", action: "Toggle done" },
-    { key: "Enter / e", action: "Edit the task" },
-    { key: "o", action: "Task details: notes, tags, estimate, list" },
-    { key: "p", action: "Cycle priority (normal → high → low)" },
-    { key: "J / K", action: "Move the task down / up (manual order)" },
-    { key: "d / Del", action: "Delete the task" },
-    { key: "/", action: "Filter tasks" },
-    { key: "c", action: "Clear finished tasks" },
-  ];
-  const app: Row[] = [
-    {
-      key: "Tab / S-Tab",
-      action: "Move focus between the lists, tasks and tabs",
-    },
-    { key: "ctrl+p", action: "Command palette" },
-    { key: "N / D", action: "New list / delete the current list" },
-    { key: "1 – 6", action: "Switch between the views" },
-    { key: "ctrl+s", action: "Save now (changes are saved automatically)" },
-    { key: "q / ctrl+c", action: "Quit" },
-  ];
+  const columns = $derived<TableColumn<Row>[]>([
+    { key: "key", title: m.help_key(), width: 14 },
+    { key: "action", title: m.help_action(), grow: true },
+  ]);
+  const tasks = $derived<Row[]>([
+    { key: "↑ ↓ / j k", action: m.help_move_cursor() },
+    { key: "n / a", action: m.help_add() },
+    { key: "space / x", action: m.help_toggle() },
+    { key: "Enter / e", action: m.help_edit() },
+    { key: "o", action: m.help_details() },
+    { key: "p", action: m.help_priority() },
+    { key: "J / K", action: m.help_move_task() },
+    { key: "d / Del", action: m.help_delete() },
+    { key: "/", action: m.help_filter() },
+    { key: "c", action: m.help_clear() },
+  ]);
+  const app = $derived<Row[]>([
+    { key: "Tab / S-Tab", action: m.help_focus() },
+    { key: "ctrl+p", action: m.help_palette() },
+    { key: "N / D", action: m.help_lists() },
+    { key: "1 – 6", action: m.help_views() },
+    { key: "ctrl+s", action: m.help_save() },
+    { key: "q / ctrl+c", action: m.help_quit() },
+  ]);
 </script>
 
-<Panel title="Help" grow={1}>
+<Panel title={viewName("help")} grow={1}>
   <ScrollView grow={1}>
-    <Collapsible title="Tasks" open>
+    <Collapsible title={viewName("tasks")} open>
       <Table {columns} rows={tasks} height={tasks.length} focusable={false} />
     </Collapsible>
-    <Collapsible title="Everywhere" open>
+    <Collapsible title={m.help_everywhere()} open>
       <Table {columns} rows={app} height={app.length} focusable={false} />
     </Collapsible>
-    <Collapsible title="Mouse">
-      <txt
-        >Click tabs, lists and tasks; click a checkbox to toggle; scroll with
-        the wheel.</txt
-      >
+    <Collapsible title={m.help_mouse()}>
+      <txt>{m.help_mouse_text()}</txt>
     </Collapsible>
-    <Collapsible title="About">
+    <Collapsible title={m.help_about()}>
       <txt
-        >mudtasks is the test ground for <txt bold color={theme.accent}
-          >mudui</txt
-        >, a terminal renderer for Svelte 5. It uses every component of the kit.</txt
+        >{m.help_about_start()}<txt bold color={theme.accent}>mudui</txt
+        >{m.help_about_end()}</txt
       >
     </Collapsible>
   </ScrollView>

@@ -72,6 +72,14 @@ describe("Switch", () => {
     expect(t.frame()).toContain("on: true");
     t.unmount();
   });
+
+  test("onText and offText replace the words, padded to the same width", () => {
+    const t = kit("switch-text");
+    expect(t.frame()).toContain("●━━ kapalı Wi-Fi");
+    t.press(" ");
+    expect(t.frame()).toContain("━━● açık   Wi-Fi");
+    t.unmount();
+  });
 });
 
 describe("RadioGroup", () => {

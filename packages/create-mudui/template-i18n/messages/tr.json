@@ -1,0 +1,9 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "counter_title": "Sayaç",
+  "count": "Sayı:",
+  "increment": "Artır",
+  "hint_increment": "artır",
+  "hint_language": "dil",
+  "hint_quit": "çık"
+}

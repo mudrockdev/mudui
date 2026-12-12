@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Panel, Select } from "mudui";
   import type { TaskStore } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
 
   let { store, list = $bindable() }: { store: TaskStore; list: string } =
     $props();
@@ -13,6 +14,6 @@
   );
 </script>
 
-<Panel title="Lists" width={24}>
+<Panel title={m.lists_title()} width={24}>
   <Select {items} bind:value={list} grow={1} />
 </Panel>

@@ -1,7 +1,9 @@
 <!-- Every list and its tasks as a tree. Enter on a task jumps to it. -->
 <script lang="ts">
   import { Panel, Tree, getTheme, type TreeNode } from "mudui";
+  import { viewName } from "../lib/language.ts";
   import type { Task, TaskStore } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
 
   let {
     store,
@@ -46,7 +48,7 @@
   );
 </script>
 
-<Panel title="Outline" grow={1}>
+<Panel title={viewName("outline")} grow={1}>
   <Tree
     {nodes}
     bind:selected
@@ -58,7 +60,5 @@
       if (node.value) onopen(node.value);
     }}
   />
-  <txt color={theme.muted}
-    >Enter on a task opens it · ← → close and open lists</txt
-  >
+  <txt color={theme.muted}>{m.outline_hint()}</txt>
 </Panel>

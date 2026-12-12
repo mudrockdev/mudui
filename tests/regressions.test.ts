@@ -4,10 +4,16 @@
  */
 import { describe, expect, test } from "bun:test";
 import { PassThrough } from "stream";
+import { flushSync } from "svelte";
 import { NodeTerminal, render, toastStore } from "../src/lib/index.ts";
 import Counter from "./fixtures/Counter.svelte";
 import { renderTest } from "../src/lib/testing/index.ts";
 import Growing from "./fixtures/Growing.svelte";
+import {
+  effectRuns,
+  increment,
+  trackCount,
+} from "./fixtures/bare-read.svelte.ts";
 
 const grow = (which: string, width: number, height: number, count = 30) =>
   renderTest(Growing, { width, height, props: { which, count } });
@@ -158,5 +164,18 @@ describe("the terminal going away (window closed, ssh dropped)", () => {
     process.emit("SIGHUP", "SIGHUP");
     await exited;
     expect(app.exited).toBe(true);
+  });
+});
+
+describe("rune modules (.svelte.ts)", () => {
+  test("a bare read like `count;` still makes an effect depend on it", () => {
+    // Bun's transpiler used to drop the statement before Svelte saw it
+    const stop = trackCount();
+    flushSync();
+    expect(effectRuns()).toBe(1);
+    increment();
+    flushSync();
+    expect(effectRuns()).toBe(2);
+    stop();
   });
 });

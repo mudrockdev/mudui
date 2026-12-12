@@ -10,6 +10,8 @@ const HELP = `
 Usage: bun create mudui [dir] [options]
 
 Options:
+  --i18n           Add translations with Paraglide JS (asked when not given)
+  --no-i18n        Don't add translations
   --no-install     Skip installing dependencies
   --mudui <spec>   mudui version or specifier to depend on (default: ^${pkg.version})
   -h, --help       Show this help
@@ -67,25 +69,55 @@ const RENAMES: Record<string, string> = {
   "_bunfig.toml": "bunfig.toml",
 };
 
-/** Files where `{{name}}` is replaced with the package name */
+/**
+ * Files where `{{name}}` is replaced with the package name, and where only
+ * the matching `<!-- i18n -->` or `<!-- no-i18n -->` blocks are kept
+ */
 const TEMPLATED = new Set(["README.md", "AGENTS.md"]);
+
+/**
+ * Keeps the `<!-- i18n -->…<!-- /i18n -->` blocks of a template file when
+ * `i18n` is true, or the `<!-- no-i18n -->…<!-- /no-i18n -->` blocks when it
+ * is false, and removes the others. A block can be whole lines or part of a
+ * line.
+ */
+export function chooseBlocks(text: string, i18n: boolean): string {
+  const keep = i18n ? "i18n" : "no-i18n";
+  const drop = i18n ? "no-i18n" : "i18n";
+  return (
+    text
+      // a dropped block that starts a line takes its line break with it
+      .replace(
+        new RegExp(`<!-- ${drop} -->[\\s\\S]*?<!-- /${drop} -->(\\n?)`, "g"),
+        (_block, lineBreak: string, offset: number) =>
+          offset === 0 || text[offset - 1] === "\n" ? "" : lineBreak,
+      )
+      // markers of kept blocks: on their own line, or inside a line
+      .replace(new RegExp(`^<!-- /?${keep} -->\\n`, "gm"), "")
+      .replace(new RegExp(`<!-- /?${keep} -->`, "g"), "")
+  );
+}
+
+/** The versions of the packages that translations need, kept in package.json's `config` */
+const I18N_PACKAGES = {
+  "@inlang/paraglide-js": pkg.config["@inlang/paraglide-js"],
+  "@inlang/plugin-message-format": pkg.config["@inlang/plugin-message-format"],
+};
 
 export interface Options {
   dir: string;
   mudui?: string;
+  /** Add translations with Paraglide JS. Default `false`. */
+  i18n?: boolean;
 }
 
-/** Writes the project files into `dir`, which must be empty or not exist */
-export async function create({
-  dir,
-  mudui = `^${pkg.version}`,
-}: Options): Promise<string> {
-  const target = absolute(dir);
-  if (!isEmpty(target)) throw new Error(`${dir} is not empty`);
-
-  const name = packageName(target);
-  const template = `${import.meta.dir}/template`;
-
+/** Copies a template folder into `target`, filling in the templated files */
+async function copyTemplate(
+  template: string,
+  target: string,
+  name: string,
+  i18n: boolean,
+) {
   for (const file of new Bun.Glob("**/*").scanSync({
     cwd: template,
     dot: true,
@@ -94,11 +126,32 @@ export async function create({
     const source = Bun.file(`${template}/${path}`);
     const out = `${target}/${RENAMES[path] ?? path}`;
     if (TEMPLATED.has(path)) {
-      await Bun.write(out, (await source.text()).replaceAll("{{name}}", name));
+      const text = (await source.text()).replaceAll("{{name}}", name);
+      await Bun.write(out, chooseBlocks(text, i18n));
     } else {
       await Bun.write(out, source);
     }
   }
+}
+
+/** Writes the project files into `dir`, which must be empty or not exist */
+export async function create({
+  dir,
+  mudui = `^${pkg.version}`,
+  i18n = false,
+}: Options): Promise<string> {
+  const target = absolute(dir);
+  if (!isEmpty(target)) throw new Error(`${dir} is not empty`);
+
+  const name = packageName(target);
+  await copyTemplate(`${import.meta.dir}/template`, target, name, i18n);
+  // the translated versions of some files, and the messages
+  if (i18n)
+    await copyTemplate(`${import.meta.dir}/template-i18n`, target, name, i18n);
+
+  // with translations, compile the messages before anything that uses them
+  const compiled = (script: string) =>
+    i18n ? `bun run i18n && ${script}` : script;
 
   const manifest = {
     name,
@@ -109,22 +162,27 @@ export async function create({
     files: [`dist/${name}.js`],
     engines: { bun: pkg.config.bun },
     scripts: {
-      dev: "bun --watch src/main.ts",
-      start: "bun src/main.ts",
-      test: "bun test",
+      ...(i18n && {
+        // compiles messages/ into src/paraglide/
+        i18n: "bunx --bun paraglide-js compile --silent",
+      }),
+      dev: compiled("bun --watch src/main.ts"),
+      start: compiled("bun src/main.ts"),
+      test: compiled("bun test"),
       format: "bun fmt --write .",
       // `mudui build` takes targets and options; see `mudui build --help`
-      build: "mudui build",
-      "build:linux": "mudui build linux",
-      "build:windows": "mudui build windows",
-      "build:darwin": "mudui build darwin",
-      "build:npm": "mudui build npm",
-      "build:aot": "mudui build --aot --bun canary",
+      build: compiled("mudui build"),
+      "build:linux": compiled("mudui build linux"),
+      "build:windows": compiled("mudui build windows"),
+      "build:darwin": compiled("mudui build darwin"),
+      "build:npm": compiled("mudui build npm"),
+      "build:aot": compiled("mudui build --aot --bun canary"),
       prepublishOnly: "bun run test && bun run build:npm",
     },
     // everything is bundled into the builds, so nothing is needed at runtime
     devDependencies: {
       "@types/bun": "latest",
+      ...(i18n && I18N_PACKAGES),
       mudui,
       svelte: pkg.config.svelte,
     },
@@ -141,6 +199,7 @@ function parseArgs(argv: string[]) {
   const args = {
     help: false,
     install: true,
+    i18n: undefined as boolean | undefined,
     mudui: undefined as string | undefined,
     dir: undefined as string | undefined,
   };
@@ -148,6 +207,8 @@ function parseArgs(argv: string[]) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") args.help = true;
     else if (arg === "--no-install") args.install = false;
+    else if (arg === "--i18n") args.i18n = true;
+    else if (arg === "--no-i18n") args.i18n = false;
     else if (arg === "--mudui")
       args.mudui = argv[++i] ?? fail("--mudui needs a value");
     else if (arg.startsWith("--mudui="))
@@ -157,6 +218,16 @@ function parseArgs(argv: string[]) {
     else fail(`unexpected argument ${arg}`);
   }
   return args;
+}
+
+/** Runs a command in `dir`, showing its output, and stops with `error` if it fails */
+async function run(command: string[], dir: string, error: string) {
+  const proc = Bun.spawn(command, {
+    cwd: absolute(dir),
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if ((await proc.exited) !== 0) fail(error);
 }
 
 async function main() {
@@ -171,20 +242,30 @@ async function main() {
     args.dir ??
     (prompt("Project directory:", "mudui-app")?.trim() || "mudui-app");
 
+  // only ask when someone can answer; scripts and CI get no translations
+  const i18n =
+    args.i18n ??
+    (process.stdin.isTTY &&
+      confirm("Add translations (i18n) with Paraglide JS?"));
+
   try {
-    await create({ dir, mudui: args.mudui });
+    await create({ dir, mudui: args.mudui, i18n });
   } catch (error) {
     fail((error as Error).message);
   }
 
   if (args.install) {
     console.log(`\nInstalling dependencies…`);
-    const proc = Bun.spawn(["bun", "install"], {
-      cwd: absolute(dir),
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    if ((await proc.exited) !== 0) fail("bun install failed");
+    await run(["bun", "install"], dir, "bun install failed");
+    if (i18n) {
+      // so the editor and type checks find src/paraglide/ right away
+      console.log(`\nCompiling the messages…`);
+      await run(
+        ["bun", "run", "i18n"],
+        dir,
+        "compiling the messages failed. Run `bun run i18n` to try again",
+      );
+    }
   }
 
   console.log(`\n${bold("Done!")} Next steps:\n`);

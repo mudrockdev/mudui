@@ -10,8 +10,9 @@
     "mudtasks": "./src/main.ts"
   },
   "scripts": {
-    "start": "bun --conditions=mudui-source src/main.ts",
-    "test": "bun --conditions=mudui-source test"
+    "i18n": "bunx --bun paraglide-js compile --silent",
+    "start": "bun run i18n && bun --conditions=mudui-source src/main.ts",
+    "test": "bun run i18n && bun --conditions=mudui-source test"
   },
   "dependencies": {
     "mudui": "workspace:*"
@@ -20,6 +21,8 @@
     "svelte": "^5.60.0"
   },
   "devDependencies": {
+    "@inlang/paraglide-js": "^3.5.0",
+    "@inlang/plugin-message-format": "^4.6.4",
     "@types/bun": "latest"
   }
 }

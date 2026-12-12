@@ -11,6 +11,8 @@
   } from "mudui";
   import { untrack } from "svelte";
   import type { Start } from "./cli.ts";
+  import { viewName } from "./lib/language.ts";
+  import { m } from "./paraglide/messages.js";
   import Activity from "./components/Activity.svelte";
   import Header from "./components/Header.svelte";
   import Help from "./components/Help.svelte";
@@ -91,7 +93,7 @@
       saved = json;
       return true;
     } catch (error) {
-      const message = `Could not save: ${(error as Error).message}`;
+      const message = m.save_failed({ error: (error as Error).message });
       store.log(message, "error");
       toast.error(message, { duration: 6000 });
       return false;
@@ -127,70 +129,77 @@
 
   async function delete_task(task: Task) {
     if (store.settings.confirmDelete) {
-      const ok = await dialog.confirm(`Delete “${task.title}”?`, {
-        title: "Delete task",
-        confirmLabel: "Delete",
-        danger: true,
-      });
+      const ok = await dialog.confirm(
+        m.delete_task_question({ title: task.title }),
+        {
+          title: m.delete_task_title(),
+          confirmLabel: m.button_delete(),
+          cancelLabel: m.button_cancel(),
+          danger: true,
+        },
+      );
       if (!ok) return;
     }
     store.remove(task.id);
-    toast(`Deleted: ${task.title}`);
+    toast(m.task_deleted({ title: task.title }));
   }
 
   async function new_list() {
-    const name = await dialog.prompt("Name of the new list", {
-      title: "New list",
-      placeholder: "List name",
+    const name = await dialog.prompt(m.new_list_question(), {
+      title: m.new_list_title(),
+      placeholder: m.new_list_placeholder(),
     });
     if (name === null) return;
     const added = store.addList(name);
     if (!added) {
       toast.warning(
-        name.trim() ? `“${name.trim()}” already exists` : "A list needs a name",
+        name.trim()
+          ? m.list_exists({ name: name.trim() })
+          : m.list_needs_name(),
       );
       return;
     }
     list = added;
     view = "tasks";
-    toast.success(`Created list ${added}`);
+    toast.success(m.list_created({ name: added }));
   }
 
   async function delete_list() {
     if (store.lists.length <= 1) {
-      await dialog.alert("You can't delete the last list.", {
-        title: "Delete list",
+      await dialog.alert(m.last_list(), {
+        title: m.delete_list_title(),
+        okLabel: m.button_ok(),
       });
       return;
     }
     const name = list;
     const count = store.tasksIn(name).length;
-    const ok = await dialog.confirm(
-      `Delete “${name}” and its ${count} tasks?`,
-      {
-        title: "Delete list",
-        confirmLabel: "Delete",
-        danger: true,
-      },
-    );
+    const ok = await dialog.confirm(m.delete_list_question({ name, count }), {
+      title: m.delete_list_title(),
+      confirmLabel: m.button_delete(),
+      cancelLabel: m.button_cancel(),
+      danger: true,
+    });
     if (!ok) return;
     store.removeList(name);
-    toast(`Deleted list ${name}`);
+    toast(m.list_deleted({ name }));
   }
 
   async function reset() {
-    const ok = await dialog.confirm(
-      "Replace all lists and tasks with the sample data?",
-      { title: "Reset", confirmLabel: "Reset", danger: true },
-    );
+    const ok = await dialog.confirm(m.reset_question(), {
+      title: m.button_reset(),
+      confirmLabel: m.button_reset(),
+      cancelLabel: m.button_cancel(),
+      danger: true,
+    });
     if (!ok) return;
     store.load(sampleData());
-    store.log("Reset to the sample data", "delete");
-    toast.warning("Reset to the sample data");
+    store.log(m.reset_done(), "delete");
+    toast.warning(m.reset_done());
   }
 
   async function save_and_tell() {
-    if (await save_now()) toast.success("Saved");
+    if (await save_now()) toast.success(m.saved());
   }
 
   /** Runs a task-list command, switching to the task view first */
@@ -204,74 +213,86 @@
 
   const commands = $derived<Command[]>([
     {
-      group: "Task",
-      label: "Add a task",
+      group: m.group_task(),
+      label: m.command_add(),
       shortcut: "n",
       run: in_tasks((l) => l.startAdding()),
     },
     {
-      group: "Task",
-      label: "Open details",
+      group: m.group_task(),
+      label: m.command_details(),
       shortcut: "o",
       run: in_tasks((l) => l.openDetails()),
     },
     {
-      group: "Task",
-      label: "Toggle done",
+      group: m.group_task(),
+      label: m.command_toggle(),
       shortcut: "space",
       run: in_tasks((l) => l.toggleCurrent()),
     },
     {
-      group: "Task",
-      label: "Filter tasks",
+      group: m.group_task(),
+      label: m.command_filter(),
       shortcut: "/",
       run: in_tasks((l) => l.startFiltering()),
     },
     {
-      group: "Task",
-      label: "Clear finished tasks",
+      group: m.group_task(),
+      label: m.command_clear(),
       shortcut: "c",
       run: in_tasks((l) => l.clearDone()),
     },
-    { group: "List", label: "New list", shortcut: "N", run: new_list },
     {
-      group: "List",
-      label: "Delete this list",
+      group: m.group_list(),
+      label: m.new_list_title(),
+      shortcut: "N",
+      run: new_list,
+    },
+    {
+      group: m.group_list(),
+      label: m.command_delete_list(),
       shortcut: "D",
       run: delete_list,
     },
-    ...(
-      [
-        ["Tasks", "tasks"],
-        ["Outline", "outline"],
-        ["Stats", "stats"],
-        ["Activity", "activity"],
-        ["Settings", "settings"],
-        ["Help", "help"],
-      ] as const
-    ).map(([label, to], i) => ({
-      group: "Go to",
-      label,
+    ...VIEWS.map((to, i) => ({
+      group: m.group_go(),
+      label: viewName(to),
       shortcut: String(i + 1),
       disabled: view === to,
       run: () => go(to),
     })),
     {
-      group: "Settings",
+      group: m.group_settings(),
       label: store.settings.showDone
-        ? "Hide finished tasks"
-        : "Show finished tasks",
+        ? m.command_hide_done()
+        : m.command_show_done(),
       run: () => (store.settings.showDone = !store.settings.showDone),
     },
-    ...(["manual", "priority", "title"] as const).map((sort) => ({
-      group: "Settings",
-      label: `Sort by ${sort === "manual" ? "manual order" : sort}`,
+    ...(
+      [
+        ["manual", m.command_sort_manual],
+        ["priority", m.command_sort_priority],
+        ["title", m.command_sort_title],
+      ] as const
+    ).map(([sort, label]) => ({
+      group: m.group_settings(),
+      label: label(),
       disabled: store.settings.sort === sort,
       run: () => (store.settings.sort = sort),
     })),
-    { group: "App", label: "Save now", shortcut: "ctrl+s", run: save_and_tell },
-    { group: "App", label: "Reset to sample data", run: reset },
-    { group: "App", label: "Quit", shortcut: "q", run: () => app.exit() },
+    {
+      group: m.group_app(),
+      label: m.command_save(),
+      shortcut: "ctrl+s",
+      run: save_and_tell,
+    },
+    { group: m.group_app(), label: m.command_reset(), run: reset },
+    {
+      group: m.group_app(),
+      label: m.command_quit(),
+      shortcut: "q",
+      run: () => app.exit(),
+    },
   ]);
 
   useInput((event) => {
@@ -331,13 +352,20 @@
       {store}
       task={details}
       onclose={(saved) => {
-        if (saved && details) toast.success(`Saved: ${details.title}`);
+        if (saved && details)
+          toast.success(m.task_saved({ title: details.title }));
         details = null;
       }}
     />
   {/if}
   {#if palette}
-    <CommandPalette {commands} onclose={() => (palette = false)} />
+    <CommandPalette
+      {commands}
+      title={m.palette_title()}
+      placeholder={m.palette_placeholder()}
+      emptyText={m.no_matches()}
+      onclose={() => (palette = false)}
+    />
   {/if}
   <DialogHost />
   <Toaster />

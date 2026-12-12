@@ -73,7 +73,13 @@ export const rendererPath = Bun.resolveSync(
 );
 
 export function mudui(options: MuduiPluginOptions = {}): BunPlugin {
-  const transpiler = new Bun.Transpiler({ loader: "ts" });
+  // Without `deadCodeElimination: false`, Bun drops statements that only read
+  // a value, like `count;` in `$effect(() => { count; ... })`. In a rune
+  // module that read is what makes the effect depend on `count`.
+  const transpiler = new Bun.Transpiler({
+    loader: "ts",
+    deadCodeElimination: false,
+  });
 
   return {
     name: "mudui-svelte",

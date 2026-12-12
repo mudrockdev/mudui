@@ -7,6 +7,7 @@
     commands,
     title = "Commands",
     placeholder = "Type a command…",
+    emptyText = "No matches",
     width = "60%",
     height = 8,
     onclose,
@@ -14,6 +15,8 @@
     commands: Command[];
     title?: string;
     placeholder?: string;
+    /** Shown when no command matches what was typed. Default "No matches". */
+    emptyText?: string;
     width?: Dimension;
     height?: number;
     /** Called on Escape, and after a command runs */
@@ -38,5 +41,12 @@
 </script>
 
 <Modal {title} {width} {onclose}>
-  <Combobox {items} {placeholder} {height} autofocus onselect={run} />
+  <Combobox
+    {items}
+    {placeholder}
+    {emptyText}
+    {height}
+    autofocus
+    onselect={run}
+  />
 </Modal>

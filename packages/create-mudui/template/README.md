@@ -17,6 +17,10 @@ bun run build:npm       # the npm package's CLI, dist/{{name}}.js
 ```
 
 Edit `src/App.svelte` to get started.
+<!-- i18n -->
+
+The text is translated with [Paraglide JS](https://paraglidejs.com): see [Translations](#translations).
+<!-- /i18n -->
 
 ## Building
 
@@ -77,6 +81,35 @@ await updates.report();
 It checks at most once a day, in the background. It installs new versions of executables and prints a message after the app exits. Major updates (1.x to 2.0) are only reported, unless you set `allowMajor: true`. Downloads must match the checksums in `SHASUMS256.txt`. You can also add your own check with `verify`, such as a signature.
 
 To publish a release on GitHub, tag it with the version (`v1.2.0`). Then upload the executables from `dist/` and `SHASUMS256.txt`. Releases can also come from the npm registry (`npmRegistry()`), a JSON file on your own server (`jsonManifest()`), or your own source. People can turn the checks off with the `NO_UPDATE_NOTIFIER` environment variable.
+
+## Translations
+
+<!-- i18n -->
+
+The app is in English and Turkish, with [Paraglide JS](https://paraglidejs.com) and `mudui/i18n`. It starts in the terminal's language (try `LANG=tr_TR.UTF-8 bun start`), and `l` switches the language while it runs.
+
+- **`messages/en.json`, `messages/tr.json`**: the text, in the [inlang message format](https://inlang.com/m/reootnfj/plugin-inlang-messageFormat). Variables look like `"Hello, {name}!"`.
+- **`project.inlang/settings.json`**: the languages. To add one, list it in `locales` and add its file to `messages/`.
+- **`project.inlang/paraglide.config.ts`**: how the language is picked. `custom-terminal` comes from `mudui/i18n` and reads `LANG` and friends.
+- **`src/paraglide/`**: the compiled messages, made by `bun run i18n`. The `dev`, `start`, `test` and `build` scripts run it first. The folder is generated, so it isn't committed.
+
+Use the messages in components as functions:
+
+```svelte
+<script lang="ts">
+  import { m } from "./paraglide/messages.js";
+  import { setLocale } from "./paraglide/runtime.js";
+</script>
+
+<txt>{m.greeting({ name: "Ada" })}</txt>
+```
+
+`src/main.ts` calls `connectParaglide(runtime)` from `mudui/i18n`, so `setLocale("tr")` redraws every message on screen. See "Translations" in the [mudui README](https://github.com/mudrockdev/mudui#translations) for more, such as saving the chosen language between runs.
+<!-- /i18n -->
+<!-- no-i18n -->
+
+`mudui/i18n` translates the app with [Paraglide JS](https://paraglidejs.com) and the inlang message format. It is optional: run `bun add -d @inlang/paraglide-js` and follow "Translations" in the [mudui README](https://github.com/mudrockdev/mudui#translations), or start a new project with `bun create mudui --i18n`. The text on screen updates when the locale changes, and the locale can come from the terminal's language (`LANG`).
+<!-- /no-i18n -->
 
 ## Publishing
 

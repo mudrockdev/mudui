@@ -74,6 +74,12 @@
       "svelte": "./dist/tray/index.js",
       "default": "./dist/tray/index.js"
     },
+    "./i18n": {
+      "mudui-source": "./src/lib/i18n/index.ts",
+      "types": "./dist/i18n/index.d.ts",
+      "svelte": "./dist/i18n/index.js",
+      "default": "./dist/i18n/index.js"
+    },
     "./plugin": {
       "mudui-source": "./src/lib/bun/plugin.ts",
       "types": "./dist/bun/plugin.d.ts",
@@ -101,6 +107,8 @@
     "docs": "svelte-kit sync && svelte-package && bun --bun x typedoc --options docs/typedoc.json"
   },
   "devDependencies": {
+    "@inlang/paraglide-js": "^3.5.0",
+    "@inlang/plugin-message-format": "^4.6.4",
     "@sveltejs/adapter-auto": "^9.0.0",
     "@sveltejs/kit": "^3.5.0",
     "@sveltejs/package": "^3.0.3",
@@ -115,7 +123,13 @@
     "vite": "^8.4.1"
   },
   "peerDependencies": {
-    "svelte": "^5.60.0"
+    "svelte": "^5.60.0",
+    "@inlang/paraglide-js": "^3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@inlang/paraglide-js": {
+      "optional": true
+    }
   },
   "description": "A terminal renderer and UI kit for Svelte 5, built on Svelte custom renderers",
   "workspaces": [

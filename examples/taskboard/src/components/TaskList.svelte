@@ -10,7 +10,9 @@
     type TElement,
     type WheelEvent,
   } from "mudui";
+  import { priorityName } from "../lib/language.ts";
   import type { Task, TaskStore } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
   import TaskRow from "./TaskRow.svelte";
 
   let {
@@ -133,21 +135,25 @@
     const task = current;
     if (!task) return;
     store.toggle(task.id);
-    onstatus(task.done ? `Done: ${task.title}` : `Reopened: ${task.title}`);
+    onstatus(
+      task.done
+        ? m.status_done({ title: task.title })
+        : m.status_reopened({ title: task.title }),
+    );
   }
 
   export function clearDone() {
     const removed = store.clearDone(list);
     onstatus(
       removed
-        ? `Cleared ${removed} finished task${removed === 1 ? "" : "s"}`
-        : "Nothing to clear",
+        ? m.status_cleared({ count: removed })
+        : m.status_nothing_to_clear(),
     );
   }
 
   function reorder(task: Task, delta: -1 | 1) {
     if (store.settings.sort !== "manual") {
-      onstatus("Reordering needs manual order (Settings → Task order)");
+      onstatus(m.status_reorder_manual());
       return;
     }
     store.move(task.id, delta);
@@ -178,7 +184,7 @@
       store.cyclePriority(task.id);
       // the task may move when sorted by priority; keep the cursor on it
       select_task(task);
-      onstatus(`Priority: ${task.priority}`);
+      onstatus(m.status_priority({ priority: priorityName(task.priority) }));
     } else if (event.is("K") || (k === "ArrowUp" && event.shift))
       reorder(task, -1);
     else if (event.is("J") || (k === "ArrowDown" && event.shift))
@@ -193,7 +199,7 @@
     const task = store.add(list, title);
     if (task) {
       filter = "";
-      onstatus(`Added: ${task.title}`);
+      onstatus(m.status_added({ title: task.title }));
       select_task(task);
     }
     draft = "";
@@ -207,12 +213,12 @@
   }
 </script>
 
-<Panel title={`${list} · ${open} open`} grow={1}>
+<Panel title={m.list_title({ list, open })} grow={1}>
   {#if adding}
     <TextInput
       bind:value={draft}
       prefix="+ "
-      placeholder="New task, Enter to add, Esc to finish"
+      placeholder={m.add_placeholder()}
       autofocus
       onsubmit={add}
       oncancel={() => {
@@ -225,7 +231,7 @@
     <TextInput
       bind:value={filter}
       prefix="/ "
-      placeholder="filter"
+      placeholder={m.filter_placeholder()}
       autofocus
       onsubmit={() => {
         filtering = false;
@@ -277,10 +283,10 @@
       {:else}
         <txt color={theme.muted} italic>
           {filter
-            ? `Nothing matches “${filter}”.`
+            ? m.empty_filter({ filter })
             : hidden_done
-              ? `All ${hidden_done} tasks here are finished (hidden in Settings).`
-              : "No tasks here. Press n to add one."}
+              ? m.empty_all_done({ count: hidden_done })
+              : m.empty_list()}
         </txt>
       {/each}
     </box>

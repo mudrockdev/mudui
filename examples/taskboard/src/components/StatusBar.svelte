@@ -1,6 +1,7 @@
 <script lang="ts">
   import { KeyHints, Spinner, getTheme } from "mudui";
   import type { View } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
 
   let {
     saving,
@@ -12,21 +13,21 @@
   const hints = $derived<Record<string, string>>(
     view === "tasks"
       ? {
-          n: "add",
-          space: "toggle",
-          e: "edit",
-          o: "details",
-          d: "delete",
-          "/": "filter",
-          "ctrl+p": "commands",
-          q: "quit",
+          n: m.hint_add(),
+          space: m.hint_toggle(),
+          e: m.hint_edit(),
+          o: m.hint_details(),
+          d: m.hint_delete(),
+          "/": m.hint_filter(),
+          "ctrl+p": m.hint_commands(),
+          q: m.hint_quit(),
         }
       : {
-          "1-6": "views",
-          tab: "focus",
-          "ctrl+p": "commands",
-          esc: "back",
-          q: "quit",
+          "1-6": m.hint_views(),
+          tab: m.hint_focus(),
+          "ctrl+p": m.hint_commands(),
+          esc: m.hint_back(),
+          q: m.hint_quit(),
         },
   );
 </script>
@@ -36,7 +37,7 @@
     <KeyHints {hints} />
   </box>
   {#if saving}
-    <Spinner label="saving" color={theme.muted} />
+    <Spinner label={m.status_saving()} color={theme.muted} />
   {:else if message}
     <txt wrap="truncate" shrink={0} maxWidth="60%" color={theme.success}
       >{message}</txt

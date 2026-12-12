@@ -1,0 +1,9 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "counter_title": "Counter",
+  "count": "Count:",
+  "increment": "Increment",
+  "hint_increment": "increment",
+  "hint_language": "language",
+  "hint_quit": "quit"
+}

@@ -7,8 +7,10 @@
 import { render } from "mudui";
 import App from "./App.svelte";
 import { cli, resolveStart } from "./cli.ts";
+import { setUpLanguage } from "./lib/language.ts";
 import { defaultPath, load, save } from "./lib/storage.ts";
 import { sampleData, TaskStore, type Data } from "./lib/tasks.svelte.ts";
+import { m } from "./paraglide/messages.js";
 
 const {
   args: [file],
@@ -18,10 +20,10 @@ if (options.sample && file) cli.error("--sample doesn't read or save a file");
 
 const path = options.sample ? undefined : (file ?? defaultPath());
 const store = new TaskStore(path ? await load(path) : sampleData());
+// before the first message, so it is in the right language
+setUpLanguage(store);
 store.log(
-  path
-    ? `Opened ${path} (${store.tasks.length} tasks)`
-    : "Started with the sample data, which isn't saved",
+  path ? m.log_opened({ path, count: store.tasks.length }) : m.log_sample(),
 );
 
 let start;
@@ -50,4 +52,4 @@ try {
   if (path) await save(path, store.toJSON());
 }
 
-if (path) console.log(`Saved ${store.tasks.length} tasks to ${path}`);
+if (path) console.log(m.saved_to({ count: store.tasks.length, path }));

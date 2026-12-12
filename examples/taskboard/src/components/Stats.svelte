@@ -10,26 +10,29 @@
     getTheme,
     type TableColumn,
   } from "mudui";
+  import { formatNumber, priorityName } from "../lib/language.ts";
   import type { Priority, TaskStore } from "../lib/tasks.svelte.ts";
+  import { m } from "../paraglide/messages.js";
 
   let { store }: { store: TaskStore } = $props();
 
   const theme = getTheme();
 
-  type Row = { priority: Priority; open: number; done: number };
+  type Row = { priority: Priority; name: string; open: number; done: number };
   const priorities: Priority[] = ["high", "normal", "low"];
   const rows = $derived<Row[]>(
     priorities.map((priority) => ({
       priority,
+      name: priorityName(priority).toLocaleLowerCase(),
       open: store.tasks.filter((t) => t.priority === priority && !t.done)
         .length,
       done: store.tasks.filter((t) => t.priority === priority && t.done).length,
     })),
   );
-  const columns: TableColumn<Row>[] = [
+  const columns = $derived<TableColumn<Row>[]>([
     {
-      key: "priority",
-      title: "Priority",
+      key: "name",
+      title: m.field_priority(),
       color: (row) =>
         row.priority === "high"
           ? theme.danger
@@ -37,9 +40,9 @@
             ? theme.muted
             : undefined,
     },
-    { key: "open", title: "Open", align: "right" },
-    { key: "done", title: "Done", align: "right" },
-  ];
+    { key: "open", title: m.stats_open(), align: "right" },
+    { key: "done", title: m.field_done(), align: "right" },
+  ]);
   const width = $derived(Math.max(8, ...store.lists.map((l) => l.length)) + 1);
 
   const open_by_list = $derived(
@@ -58,7 +61,7 @@
 <!-- shrink: in a short terminal the row takes the free space, not its content's
      height (which would push the status bar off screen); the side panels scroll -->
 <box row grow={1} shrink={1} gap={1}>
-  <Panel title="Progress by list" grow={1} gap={1}>
+  <Panel title={m.stats_progress()} grow={1} gap={1}>
     {#each store.lists as list (list)}
       {@const tasks = store.tasksIn(list)}
       {@const done = tasks.filter((t) => t.done).length}
@@ -73,14 +76,14 @@
   </Panel>
   <box width={36}>
     <ScrollView grow={1} gap={1}>
-      <Panel title="By priority">
+      <Panel title={m.stats_by_priority()}>
         <Table {columns} {rows} focusable={false} />
       </Panel>
-      <Panel title="Open by list">
+      <Panel title={m.stats_open_by_list()}>
         <BarChart data={open_by_list} color={theme.accent} />
       </Panel>
-      <Panel title="Momentum">
-        <Divider title={`finished, last ${DAYS} days`} />
+      <Panel title={m.stats_momentum()}>
+        <Divider title={m.stats_finished_days({ days: DAYS })} />
         <box row gap={1}>
           <Sparkline
             data={finished}
@@ -88,10 +91,16 @@
             color={theme.success}
             min={0}
           />
-          <txt color={theme.muted}>{finished_total} total</txt>
+          <txt color={theme.muted}
+            >{m.stats_total({ count: finished_total })}</txt
+          >
         </box>
-        <Divider title="estimated work left" />
-        <txt>{hours_left ? `${hours_left}h` : "no estimates"}</txt>
+        <Divider title={m.stats_work_left()} />
+        <txt
+          >{hours_left
+            ? m.hours({ hours: formatNumber(hours_left) })
+            : m.stats_no_estimates()}</txt
+        >
       </Panel>
     </ScrollView>
   </box>
