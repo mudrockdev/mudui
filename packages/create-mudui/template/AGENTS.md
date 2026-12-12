@@ -43,7 +43,7 @@ bun run build     # a single executable for this machine, in dist/
 bun run build:npm # bundle the CLI into dist/
 ```
 
-Builds use `mudui build` (see `bunx mudui build --help`). For custom builds, write a `build.ts` that calls `build()` from `mudui/build`. Update checks are optional and come from `mudui/update`; see the README.<!-- no-i18n --> Translations are optional too: `mudui/i18n` works with Paraglide JS and the inlang message format; see "Translations" in the mudui README.<!-- /no-i18n -->
+Builds use `mudui build` (see `bunx mudui build --help`). For custom builds, write a `build.ts` that calls `build()` from `mudui/build`. Update checks are optional and come from `mudui/update`; see the README.<!-- no-i18n --> Translations are optional too: `mudui/i18n` works with Paraglide JS and the inlang message format; see the translations guide in the mudui repository, `docs/translations.md`.<!-- /no-i18n -->
 
 ## Writing the UI
 

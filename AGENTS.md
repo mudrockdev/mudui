@@ -29,7 +29,7 @@ mudui has no runtime dependencies besides Svelte, and adding one needs a good re
 
 mudui is a terminal renderer and UI kit for Svelte 5. People write ordinary Svelte components and mudui renders them to the terminal. It is built on Svelte's experimental custom renderer API, and it needs Bun.
 
-How it works: a Bun plugin compiles `.svelte` files with `experimental.customRenderer`. The compiled components build a small node tree instead of DOM nodes. mudui lays that tree out with a flexbox-like engine, paints it into a cell buffer, and writes only the changed cells to the terminal. See "How it works" in `README.md` for the full pipeline.
+How it works: a Bun plugin compiles `.svelte` files with `experimental.customRenderer`. The compiled components build a small node tree instead of DOM nodes. mudui lays that tree out with a flexbox-like engine, paints it into a cell buffer, and writes only the changed cells to the terminal. See `docs/how-it-works.md` for the full pipeline.
 
 Repository layout:
 

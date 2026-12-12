@@ -104,11 +104,11 @@ Use the messages in components as functions:
 <txt>{m.greeting({ name: "Ada" })}</txt>
 ```
 
-`src/main.ts` calls `connectParaglide(runtime)` from `mudui/i18n`, so `setLocale("tr")` redraws every message on screen. See "Translations" in the [mudui README](https://github.com/mudrockdev/mudui#translations) for more, such as saving the chosen language between runs.
+`src/main.ts` calls `connectParaglide(runtime)` from `mudui/i18n`, so `setLocale("tr")` redraws every message on screen. See the [mudui translations guide](https://github.com/mudrockdev/mudui/blob/main/docs/translations.md) for more, such as saving the chosen language between runs.
 <!-- /i18n -->
 <!-- no-i18n -->
 
-`mudui/i18n` translates the app with [Paraglide JS](https://paraglidejs.com) and the inlang message format. It is optional: run `bun add -d @inlang/paraglide-js` and follow "Translations" in the [mudui README](https://github.com/mudrockdev/mudui#translations), or start a new project with `bun create mudui --i18n`. The text on screen updates when the locale changes, and the locale can come from the terminal's language (`LANG`).
+`mudui/i18n` translates the app with [Paraglide JS](https://paraglidejs.com) and the inlang message format. It is optional: run `bun add -d @inlang/paraglide-js` and follow the [mudui translations guide](https://github.com/mudrockdev/mudui/blob/main/docs/translations.md), or start a new project with `bun create mudui --i18n`. The text on screen updates when the locale changes, and the locale can come from the terminal's language (`LANG`).
 <!-- /no-i18n -->
 
 ## Publishing

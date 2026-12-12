@@ -21,7 +21,8 @@
  * render(App);
  * ```
  *
- * See the README for setting up the inlang project and compiling it.
+ * See `docs/translations.md` in the mudui repository for setting up the inlang
+ * project and compiling it.
  *
  * @module mudui/i18n
  */
