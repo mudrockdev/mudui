@@ -45,6 +45,8 @@ if (images.length === 0) {
 }
 
 const app = render(App, {
+  // no cap here: the 3D view's frame rate (the r key) sets the pace
+  fps: Infinity,
   props: {
     images: images.map((image) =>
       typeof image === "string" ? { name: basename(image), src: image } : image,

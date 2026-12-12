@@ -114,6 +114,7 @@
     "example": "bun run --cwd examples/taskboard start",
     "showcase": "bun --preload ./src/lib/bun/preload.ts --conditions=mudui-source examples/showcase/src/main.ts",
     "bench": "bun bench/run.ts",
+    "shaders": "bun shaders/compile.ts",
     "format": "bun fmt --write .",
     "docs": "svelte-kit sync && svelte-package && bun --bun x typedoc --options docs/typedoc.json"
   },

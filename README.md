@@ -552,7 +552,7 @@ bun add three
 bun add -d @types/three
 ```
 
-Terminals have no WebGL, so `SoftwareRenderer` draws the scene on the CPU. The `ThreeView` component shows it, and keeps it animated:
+Terminals have no WebGL, so mudui draws the scene itself: on the GPU through Vulkan when there is one, and on the CPU otherwise. The `ThreeView` component shows it, and keeps it animated:
 
 ```svelte
 <script lang="ts">
@@ -582,18 +582,31 @@ Terminals have no WebGL, so `SoftwareRenderer` draws the scene on the CPU. The `
 ```
 
 - `ThreeView` fills its box (100% wide, and 16 rows tall unless you set `height` or `grow`). It renders at the pixel size of that box, at most `maxPixels` (default 256,000, about 640×400), and sets a perspective camera's `aspect` to match. `onframe(delta, time)` runs before each frame; `fps` (default 30) and `paused` control the loop.
-- The renderer follows three.js's own shading formulas. It supports meshes (also instanced), lines and points; basic, Lambert, Phong, standard, physical, toon, normal and matcap materials with `color`, `map`, `vertexColors`, `emissive`, `opacity`, `alphaTest`, `side`, `flatShading` and `wireframe`; ambient, hemisphere, directional, point and spot lights; fog; and a `Color` background. There are no shadows, environment maps, normal or roughness maps, skinning, morph targets or custom shaders.
+- The renderers follow three.js's own shading formulas. It supports meshes (also instanced), lines and points; basic, Lambert, Phong, standard, physical, toon, normal and matcap materials with `color`, `map`, `vertexColors`, `emissive`, `opacity`, `alphaTest`, `side`, `flatShading` and `wireframe`; ambient, hemisphere, directional, point and spot lights; fog; and a `Color` background. There are no shadows, environment maps, normal or roughness maps, skinning, morph targets or custom shaders.
 - three.js can't load image files outside a browser. Load them with `loadImage()` and turn them into textures with `createTexture(pixels)`.
 - `onstats` reports the frame rates, the render size and how long rendering takes, about once a second.
 
-**Rendering less, showing more.** Two options trade a little quality for speed:
+**GPU first, CPU as a fallback.** `GpuRenderer` draws the scene with Vulkan, which mudui calls through `bun:ffi`. There is nothing to install besides your GPU's Vulkan driver. Its shaders port the CPU renderer's code, so both draw the same picture; they only differ by a pixel along the edges of lines and points.
 
-- `renderScale={0.5}` renders a quarter of the pixels, and `upscaler="fsr"` (the default) scales them up with a CPU port of **FSR 1**: EASU, which upscales along edges so they stay sharp, then RCAS sharpening (`sharpness`, 0 to 2, default 0.2). `upscaler="bilinear"` is faster and softer. FSR is costly on the CPU: scaling up to 640×400 takes about 28 ms, while the showcase scene renders at that full size in about 7 ms (see [Benchmarks](#benchmarks)). So it only pays off for scenes that are slower to render than that; for light scenes, use `bilinear` or render at full size.
-- `frameGeneration` renders every other frame and generates the frames in between from the motion of every pixel. The renderer records each pixel's motion; the in-between frame moves pixels halfway along it, and fills what that uncovers from the older frame. It adds half a frame of delay, and fast or sudden changes show some smearing. Generating a frame takes time too (about 18 ms at 640×400, 4 ms at 320×200), so it raises the frame rate only for scenes that take longer to render than that.
-- Both run on the CPU. The FSR 1 port follows the MIT-licensed `ffx_fsr1.h` (its license notice is in `src/lib/three/fsr.ts`). The frame generation is mudui's own.
-- `fsrUpscale`, `generateFrame` and `SoftwareRenderer` are exported too, if you want to use them without `ThreeView`.
+- The benchmark scene takes about 0.6 ms at 640×400 on a desktop GPU, and 6.5 ms with the JavaScript `SoftwareRenderer` (see [Benchmarks](#benchmarks)). In an app with kitty graphics, that is 208 frames per second instead of 98.
+- Without a GPU, a software Vulkan driver such as Mesa's llvmpipe draws the scene on every CPU core. It is still several times faster than JavaScript: a scene with every kind of material and light takes 1.3 ms at 640×400, against 10 ms. Without Vulkan at all, `SoftwareRenderer` draws it in JavaScript.
+- `gpu={false}` keeps the view off the GPU, and `MUDUI_GPU=off` turns the GPU off for the whole app. `onstats` reports where the scene was drawn in `renderDevice`, and where FSR ran in `fsrDevice`. The Vulkan code is tested on Linux; Windows and macOS (through MoltenVK) should work but haven't been tried yet.
+- `GpuRenderer` stores textures with 8 bits per channel, so float textures lose values above 1.
+- Pass your own renderer with `renderer={...}`: anything that implements `SceneRenderer`.
 
-Try it all with `bun run showcase`, which shows an image next to an animated scene. Its keys switch frame generation, the render scale, the upscaler and graphics on and off. It steps through the sample images in `tests/fixtures/images` with `n` and `p`. Pass files or folders to show your own: `bun run showcase ~/photo.jpg ~/Pictures`.
+**Rendering less, showing more.** Two options trade a little quality for speed. They help most when the scene is drawn on the CPU: on a GPU, drawing is rarely the slow part, and sending the frame to the terminal is.
+
+- `renderScale={0.5}` renders a quarter of the pixels, and `upscaler="fsr"` (the default) scales them up with FSR. On GPUs that can run it, that is **FSR 3**: it shifts each frame by a fraction of a pixel and combines the frames it has seen into a sharper picture, so fine detail comes out closer to a full-size render than any single frame can give. Rendering at 320×200 and scaling up to 640×400 takes about 0.9 ms on a desktop GPU, bringing the frame back to the CPU included.
+- FSR 3 needs a hardware GPU with Vulkan 1.2 and subgroup operations (most GPUs from the last ten years have them), the scene drawn by `GpuRenderer`, and a `PerspectiveCamera`. Everywhere else, `"fsr"` uses **FSR 1**: EASU, which upscales along edges so they stay sharp, then RCAS sharpening. `upscaler="fsr1"` always uses FSR 1, and `upscaler="bilinear"` is softer. `sharpness` (0 to 2, default 0.2) sets RCAS for both FSR versions. `onstats` says which upscaler ran in `upscaledWith`, and why FSR 3 didn't in `fsr3Unavailable`.
+- FSR 1 runs its own shaders (the MIT-licensed `ffx_fsr1.h`, compiled to SPIR-V) on the GPU too. Scaling up to 640×400 takes about 0.3 ms on a desktop GPU.
+- Without a GPU, llvmpipe runs FSR 1's shaders in about 1 ms (FSR 3 skips software drivers like llvmpipe: they are too slow for it to help). Without Vulkan at all, a JavaScript port of FSR 1 takes about 28 ms. That only pays off for scenes that take longer than that to render, so use `bilinear` there, or render at full size.
+- `frameGeneration` renders every other frame and generates the frames in between. It adds half a frame of delay. When FSR 3 runs, so does **FSR 3's frame generation**, at any `renderScale`. It finds the motion of the picture with optical flow as well as from the renderer's motion vectors, and makes the frame in between on the GPU in about 2 ms at 640×400, its download included. FSR 3 only makes colors, so mudui runs its last passes a second time, on the alpha, to move transparency along with everything else.
+- Everywhere else, frame generation is mudui's own and runs on the CPU. The renderer records each pixel's motion; the in-between frame moves pixels halfway along it, and fills what that uncovers from the older frame. Fast or sudden changes show some smearing. It takes about 18 ms at 640×400 (4 ms at 320×200), so it raises the frame rate only for scenes that take longer to render than that.
+- FSR 3's shaders come unchanged from the FidelityFX SDK 1.1.4, under the MIT license (`shaders/ffx/LICENSE.txt`), and mudui runs them through the same Vulkan code as the renderer. Compiled, they add about 600 KB to the package. The JavaScript FSR 1 port follows `ffx_fsr1.h` (its license notice is in `src/lib/three/fsr.ts`).
+- `GpuRenderer`, `SoftwareRenderer`, `Fsr3`, `GpuFsr`, `fsrUpscale` and `generateFrame` are exported too, if you want to use them without `ThreeView`.
+- The shaders for the renderer and FSR are in `shaders/`. After changing one, `bun run shaders` compiles them again. It needs shaderc, the GLSL compiler library: `libshaderc` on Fedora, `libshaderc1` on Debian and Ubuntu, or the Vulkan SDK.
+
+Try it all with `bun run showcase`, which shows an image next to an animated scene. Its keys switch frame generation, the render scale and graphics, `u` steps through the upscalers (FSR, which is FSR 3 where it can run, then FSR 1 and bilinear), `c` moves rendering and FSR between the GPU and the CPU, and `r` steps the frame rate limit through 30 (the default), 60, 120, 240 and unlimited. It steps through the sample images in `tests/fixtures/images` with `n` and `p`. Pass files or folders to show your own: `bun run showcase ~/photo.jpg ~/Pictures`.
 
 ## Testing
 
@@ -665,14 +678,14 @@ Inside this repo, the example resolves `mudui` to `src/lib` through the `mudui-s
 - **Resize**: frames that follow a size change, with the size swept one cell at a time like a drag. A resize _storm_ resizes every 4 ms through the 60 fps scheduler. It reports how stale frames are, how long the screen stays blank after the clear each resize writes, and whether the final frame matches a fresh render at that size.
 - **Scheduler**: the refresh rate an app actually gets at `fps` caps of 30, 60, 120 and uncapped, while state changes every millisecond, with frame spacing and CPU use.
 - **Images**: `loadImage` on each file in `tests/fixtures/images` (formats this platform can't decode are listed as such), and a picture viewer that shows the next picture every frame, drawn with half blocks and with the sixel, kitty and iTerm2 protocols (`image/` scenarios, plus `resize/image`). Run only these with `--filter image`.
-- **3D**: each step of `ThreeView`'s pipeline on its own (the software renderer at the sizes a view uses, FSR 1 and bilinear upscaling, frame generation), and a `ThreeView` running as fast as it can in an app, with different render scales, upscalers and frame generation. Run only these with `--filter three`.
+- **3D**: each step of `ThreeView`'s pipeline on its own (drawing the scene on the CPU and on the GPU at the sizes a view uses, FSR 1 on the CPU and on the GPU, FSR 3 with and without its frame generation, bilinear upscaling, mudui's frame generation), and a `ThreeView` running as fast as it can in an app, with different render scales, upscalers and frame generation, on the GPU and on the CPU. Run only these with `--filter three`.
 
 Use `--quick` for shorter runs and `--filter <name>` to pick scenarios. To track regressions, save a run with `--json base.json`, then compare later runs with `--compare base.json`. Terminal emulator speed isn't measured; `bytes/frame` is the proxy for it. The scenes are in `bench/scenes`.
 
 Results from one machine. Frame times depend on the CPU, so compare runs from the same machine:
 
 ```text
-mudui benchmarks · bun 1.4.5 · AMD Ryzen 7 9700X 8-Core Processor · linux-x64
+mudui benchmarks · bun 1.4.5 · AMD Ryzen 7 9700X 8-Core Processor · Intel(R) Arc(tm) B580 Graphics (BMG G21) · linux-x64
 
 Frames (one update + full render; time in ms)
 
@@ -730,31 +743,43 @@ transparent.webp      11.4K  384x256               1.61   1.52  2.25  4.54      
 
 3D pipeline (each step on its own; time in ms)
 
-step                                      size               mean   p50   p99   max  max fps  megapixels/s
-────────────────────────────────────────  ─────────────────  ────  ────  ────  ────  ───────  ────────────
-render (half blocks)                      120x78             1.24  1.08  2.19  12.8      807           7.6
-render (scale 0.5)                        320x200            2.73  2.66  3.54  3.86      366          23.4
-render (scale 0.75)                       480x300            4.46  4.38  5.64  9.89      224          32.3
-render (full size)                        640x400            6.55  6.56  7.70  7.70      153          39.1
-FSR 1 upscale (EASU + RCAS)               320x200 → 640x400  27.8  27.8  32.4  32.4       36           9.2
-FSR 1 upscale (EASU + RCAS)               480x300 → 640x400  28.9  28.8  33.3  33.3       35           8.9
-bilinear upscale                          320x200 → 640x400  1.44  1.40  2.29  2.42      695         178.0
-frame generation (one frame between two)  320x200            4.27  4.11  5.97  6.71      234          15.0
-frame generation (one frame between two)  640x400            17.6  17.2  22.5  22.5       57          14.5
+step                                                        size                mean    p50    p99   max  max fps  megapixels/s
+──────────────────────────────────────────────────────────  ─────────────────  ─────  ─────  ─────  ────  ───────  ────────────
+render on the CPU (half blocks)                             120x78              1.22   1.07   2.39  12.1      817           7.6
+render on the CPU (scale 0.5)                               320x200             2.64   2.59   3.25  3.29      379          24.2
+render on the CPU (scale 0.75)                              480x300             4.29   4.28   5.21  5.29      233          33.5
+render on the CPU (full size)                               640x400             6.40   6.34   7.54  7.54      156          40.0
+render on the GPU (half blocks)                             120x78             0.123  0.110  0.514  1.82    8,143          76.2
+render on the GPU (scale 0.5)                               320x200            0.226  0.208  0.627  2.00    4,418         282.8
+render on the GPU (full size)                               640x400            0.570  0.533   1.22  1.34    1,756         449.5
+FSR 1 upscale on the CPU                                    320x200 → 640x400   28.0   28.0   47.4  47.4       36           9.1
+FSR 1 upscale on the CPU                                    480x300 → 640x400   28.8   29.3   32.0  32.0       35           8.9
+FSR 1 upscale on the GPU                                    320x200 → 640x400  0.342  0.254   2.01  2.24    2,927         749.3
+FSR 1 upscale on the GPU                                    480x300 → 640x400  0.471  0.284   2.24  2.64    2,122         543.3
+bilinear upscale                                            320x200 → 640x400   1.48   1.43   2.23  2.42      675         172.9
+render on the GPU + FSR 3 upscale                           320x200 → 640x400  0.935  0.559   3.46  3.79    1,070         273.9
+render on the GPU + FSR 3 upscale + FSR 3 frame generation  320x200 → 640x400   2.70   2.17   4.83  6.38      370          94.7
+render on the GPU + FSR 3 frame generation                  640x400             2.64   1.98   5.08  10.5      379          97.0
+frame generation (one frame between two)                    320x200             4.30   4.13   6.94  7.15      233          14.9
+frame generation (one frame between two)                    640x400             17.5   16.9   20.6  20.6       57          14.7
 
-3D in an app (ThreeView in a 120x40 terminal, no frame cap; the scene is drawn on the CPU)
+3D in an app (ThreeView in a 120x40 terminal, no frame cap; drawn and upscaled on Intel(R) Arc(tm) B580 Graphics (BMG G21) unless a row says CPU)
 
-view                                      rendered at  shown at  frames/s  renders/s   render   cpu  bytes/frame
-────────────────────────────────────────  ───────────  ────────  ────────  ─────────  ───────  ────  ───────────
-half blocks                               120x78       120x78       367.0      367.0  1.11 ms   67%         9.9K
-sixel, scale 0.5 + FSR, frame generation  314x204      628x408       15.5        7.5  2.79 ms  101%       657.6K
-kitty                                     628x408      628x408      102.3      102.3  6.61 ms   93%        80.9K
-kitty, scale 0.5 + FSR                    314x204      628x408       30.3       30.3  2.76 ms  100%       126.2K
-kitty, scale 0.5 + bilinear               314x204      628x408      106.9      106.9  2.66 ms   93%        96.6K
-kitty, frame generation                   628x408      628x408       65.0       32.5  6.78 ms   96%        81.4K
-kitty, scale 0.5 + FSR, frame generation  314x204      628x408       29.5       15.0  2.74 ms   99%       127.6K
+view                                        ran                   rendered at  shown at  frames/s  renders/s    render  cpu  bytes/frame
+──────────────────────────────────────────  ────────────────────  ───────────  ────────  ────────  ─────────  ────────  ───  ───────────
+half blocks                                 —                     120x78       120x78       455.0      455.0  0.342 ms  35%         9.1K
+sixel, scale 0.5 + FSR, frame generation    FSR 3 + FSR 3 frames  314x204      628x408       32.1       16.3  0.831 ms  97%       651.4K
+kitty                                       —                     628x408      628x408      208.0      208.0   1.66 ms  53%        83.1K
+kitty, scale 0.5 + FSR                      FSR 3                 314x204      628x408      218.1      218.1  0.412 ms  69%       165.1K
+kitty, scale 0.5 + FSR 1                    FSR 1                 314x204      628x408      129.9      129.9  0.447 ms  40%       133.3K
+kitty, on the CPU                           —                     628x408      628x408       98.2       98.2   6.91 ms  93%        80.8K
+kitty, scale 0.5 + FSR, on the CPU          FSR 1                 314x204      628x408       30.0       30.0   2.89 ms  99%       126.3K
+kitty, scale 0.5 + bilinear                 bilinear              314x204      628x408      137.8      137.8  0.539 ms  84%        96.5K
+kitty, frame generation                     FSR 3 frames          628x408      628x408      219.8      109.9  0.507 ms  59%        85.9K
+kitty, scale 0.5 + FSR, frame generation    FSR 3 + FSR 3 frames  314x204      628x408      200.0      100.0  0.471 ms  63%       173.5K
+kitty, scale 0.5 + FSR 1, frame generation  FSR 1 + mudui frames  314x204      628x408      101.5       50.5  0.479 ms  53%       133.4K
 
-frames/s: frames written to the terminal, generated ones included. renders/s: frames the renderer drew.
+frames/s: frames written to the terminal, generated ones included. renders/s: frames the renderer drew. ran: what upscaled and generated frames ("FSR" is FSR 3 where it can run).
 
 Resize storm (resize every 4ms through the 60fps scheduler, like dragging a window)
 

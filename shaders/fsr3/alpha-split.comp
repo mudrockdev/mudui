@@ -1,0 +1,21 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+// FSR 3's frame generation only makes colors (it uses alpha for its own
+// bookkeeping), but the terminal's background shows wherever the scene is
+// transparent. So mudui runs its last passes a second time, with the same
+// motion, on images that hold alpha as gray. This makes such an image from
+// a frame; alpha-join.comp puts the result back.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform texture2D frame;
+// the frame's alpha, as gray
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D alpha;
+
+void main() {
+  ivec2 size = imageSize(alpha);
+  ivec2 position = ivec2(gl_GlobalInvocationID.xy);
+  if (position.x >= size.x || position.y >= size.y) return;
+  float value = texelFetch(frame, position, 0).a;
+  imageStore(alpha, position, vec4(value, value, value, 1.0));
+}

@@ -1,0 +1,78 @@
+#version 450
+// FSR 1's first pass, EASU: upscales the input along its edges, into
+// upscaled_pixels. The filter itself is FsrEasuF() from ffx_fsr1.h; this
+// file only feeds it pixels.
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#define A_GPU 1
+#define A_GLSL 1
+#include "ffx_a.h"
+#include "buffers.glsl"
+
+#define FSR_EASU_F 1
+#include "ffx_fsr1.h"
+
+// One input pixel as 0 to 1 floats. Positions outside the image read the
+// nearest edge pixel, like a clamp-to-edge sampler.
+vec4 input_pixel(ivec2 position) {
+  ivec2 last = ivec2(constants.input_size) - 1;
+  position = clamp(position, ivec2(0), last);
+  return unpackUnorm4x8(
+    input_pixels[position.y * int(constants.input_size.x) + position.x]
+  );
+}
+
+// What textureGather() returns for one channel: the 2x2 pixels around the
+// pixel corner at `p` (in 0 to 1 image coordinates), in the order
+// bottom-left, bottom-right, top-right, top-left. FSR expects that order.
+vec4 gather(vec2 p, int channel) {
+  ivec2 top_left = ivec2(floor(p * vec2(constants.input_size) - 0.5));
+  return vec4(
+    input_pixel(top_left + ivec2(0, 1))[channel],
+    input_pixel(top_left + ivec2(1, 1))[channel],
+    input_pixel(top_left + ivec2(1, 0))[channel],
+    input_pixel(top_left)[channel]
+  );
+}
+
+AF4 FsrEasuRF(AF2 p) { return gather(p, 0); }
+AF4 FsrEasuGF(AF2 p) { return gather(p, 1); }
+AF4 FsrEasuBF(AF2 p) { return gather(p, 2); }
+
+// FSR leaves alpha alone, so it is scaled up bilinearly
+float bilinear_alpha(uvec2 output_position) {
+  vec2 position = (vec2(output_position) + 0.5)
+    * vec2(constants.input_size) / vec2(constants.output_size) - 0.5;
+  ivec2 top_left = ivec2(floor(position));
+  vec2 t = position - vec2(top_left);
+  float top = mix(
+    input_pixel(top_left).a,
+    input_pixel(top_left + ivec2(1, 0)).a,
+    t.x
+  );
+  float bottom = mix(
+    input_pixel(top_left + ivec2(0, 1)).a,
+    input_pixel(top_left + ivec2(1, 1)).a,
+    t.x
+  );
+  return mix(top, bottom, t.y);
+}
+
+void main() {
+  uvec2 position = gl_GlobalInvocationID.xy;
+  if (any(greaterThanEqual(position, constants.output_size))) return;
+
+  AF3 color;
+  FsrEasuF(
+    color,
+    position,
+    constants.easu_con0,
+    constants.easu_con1,
+    constants.easu_con2,
+    constants.easu_con3
+  );
+  upscaled_pixels[position.y * constants.output_size.x + position.x] =
+    vec4(color, bilinear_alpha(position));
+}

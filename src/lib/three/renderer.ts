@@ -26,21 +26,35 @@
  */
 import {
   Color,
-  Frustum,
   Matrix3,
   Matrix4,
-  Sphere,
   Vector3,
   type BufferAttribute,
   type BufferGeometry,
   type Camera,
   type InterleavedBufferAttribute,
-  type Material,
   type Object3D,
   type Scene,
-  type Texture,
 } from "three";
 import type { RgbaImage } from "../renderer/image.js";
+import {
+  BACK_SIDE,
+  DOUBLE_SIDE,
+  FRONT_SIDE,
+  MIRRORED_REPEAT_WRAPPING,
+  REPEAT_WRAPPING,
+  gatherFog,
+  gatherItems,
+  gatherLights,
+  isWireframe,
+  readSurface,
+  type Fog,
+  type Item,
+  type Lights,
+  type Sampler,
+  type Shading,
+  type Surface,
+} from "./scene.js";
 
 /** A rendered frame: colors, plus depth and motion for frame generation */
 export interface RenderedFrame extends RgbaImage {
@@ -66,15 +80,30 @@ export interface RenderInfo {
   time: number;
 }
 
-type Attribute = BufferAttribute | InterleavedBufferAttribute;
+/**
+ * What `ThreeView` needs from a renderer. {@link SoftwareRenderer} draws on
+ * the CPU and `GpuRenderer` on the GPU; both fit.
+ */
+export interface SceneRenderer {
+  /** The size of the frames, in pixels */
+  readonly width: number;
+  readonly height: number;
+  /** Statistics about the last frame */
+  readonly info: RenderInfo;
+  /** Where it draws: `"CPU"`, or the name of the GPU */
+  readonly deviceName: string;
+  /** Sets the size of the frames, in pixels */
+  setSize(width: number, height: number): void;
+  /**
+   * Draws the scene. The returned frame's buffers may be reused two frames
+   * later, so copy the pixels if you keep a frame for longer.
+   */
+  render(scene: Scene, camera: Camera): RenderedFrame;
+  /** Frees what the renderer holds */
+  dispose(): void;
+}
 
-// texture settings, as numbers so this file doesn't need more three.js imports
-const REPEAT_WRAPPING = 1000;
-const MIRRORED_REPEAT_WRAPPING = 1002;
-const NEAREST_FILTER = 1003;
-const FRONT_SIDE = 0;
-const BACK_SIDE = 1;
-const DOUBLE_SIDE = 2;
+type Attribute = BufferAttribute | InterleavedBufferAttribute;
 
 /** Per-vertex values interpolated across triangles (see `V_*`) */
 const VARYINGS = 15;
@@ -117,91 +146,11 @@ function smoothstep(low: number, high: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Lights in world space, gathered once per frame */
-interface Lights {
-  ambient: [number, number, number];
-  hemisphere: { sky: Vector3; ground: Vector3; up: Vector3 }[];
-  directional: { direction: Vector3; color: Vector3 }[];
-  point: {
-    position: Vector3;
-    color: Vector3;
-    distance: number;
-    decay: number;
-  }[];
-  spot: {
-    position: Vector3;
-    direction: Vector3;
-    color: Vector3;
-    distance: number;
-    decay: number;
-    coneCos: number;
-    penumbraCos: number;
-  }[];
-}
-
-type Shading =
-  "basic" | "lambert" | "phong" | "standard" | "toon" | "normal" | "matcap";
-
-/** A material's settings, read once per draw */
-interface Surface {
-  shading: Shading;
-  /** Linear diffuse color and opacity */
-  r: number;
-  g: number;
-  b: number;
-  opacity: number;
-  emissive: [number, number, number];
-  map: Sampler | null;
-  matcap: Sampler | null;
-  vertexColors: boolean;
-  flat: boolean;
-  side: number;
-  blend: boolean;
-  alphaTest: number;
-  depthTest: boolean;
-  depthWrite: boolean;
-  fog: boolean;
-  // Phong
-  specular: [number, number, number];
-  shininess: number;
-  // Standard
-  roughness: number;
-  metalness: number;
-}
-
-/** Reads a texture's pixels */
-interface Sampler {
-  data: ArrayLike<number>;
-  /** 255 for byte data, 1 for float data */
-  scale: number;
-  width: number;
-  height: number;
-  srgb: boolean;
-  flipY: boolean;
-  nearest: boolean;
-  wrapS: number;
-  wrapT: number;
-  /** The texture's UV transform (offset, repeat, rotation), as a 3×3 matrix */
-  matrix: ArrayLike<number>;
-}
-
-/** An object to draw, with the material (and group) to draw it with */
-interface Item {
-  object: Object3D;
-  geometry: BufferGeometry;
-  material: Material;
-  start: number;
-  end: number;
-  z: number;
-}
-
-const _vector = new Vector3();
-const _sphere = new Sphere();
 const _instance = new Matrix4();
 const _world = new Matrix4();
 const _previous_world = new Matrix4();
 
-export class SoftwareRenderer {
+export class SoftwareRenderer implements SceneRenderer {
   width = 1;
   height = 1;
   /** The background where the scene has none (default black) */
@@ -213,6 +162,8 @@ export class SoftwareRenderer {
   clearAlpha = 0;
   /** Statistics about the last frame */
   readonly info: RenderInfo = { objects: 0, triangles: 0, time: 0 };
+  /** Where it draws: always `"CPU"` */
+  readonly deviceName = "CPU";
 
   /** Two sets of buffers, used in turn, so the previous frame stays intact */
   #buffers: {
@@ -225,16 +176,10 @@ export class SoftwareRenderer {
   #view_projection = new Matrix4();
   #previous_view_projection: Matrix4 | null = null;
   #previous_worlds = new WeakMap<Object3D, Matrix4>();
-  #frustum = new Frustum();
   #camera_position = new Vector3();
   #view = new Matrix4();
   #normal_matrix = new Matrix3();
-  #fog: {
-    color: [number, number, number];
-    near: number;
-    far: number;
-    density: number;
-  } | null = null;
+  #fog: Fog | null = null;
   #lights: Lights = {
     ambient: [0, 0, 0],
     hemisphere: [],
@@ -307,13 +252,12 @@ export class SoftwareRenderer {
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
-    this.#frustum.setFromProjectionMatrix(this.#view_projection);
     this.#camera_position.setFromMatrixPosition(camera.matrixWorld);
     this.#clear(scene);
-    this.#gather_lights(scene);
-    this.#gather_fog(scene);
+    this.#lights = gatherLights(scene);
+    this.#fog = gatherFog(scene);
 
-    const items = this.#gather_items(scene, camera);
+    const items = gatherItems(scene, camera, this.#view_projection);
     this.info.objects = new Set(items.map((item) => item.object)).size;
     this.info.triangles = 0;
     for (const item of items) this.#draw(item);
@@ -369,135 +313,9 @@ export class SoftwareRenderer {
     this.#motion.fill(0);
   }
 
-  #gather_lights(scene: Scene) {
-    const lights: Lights = {
-      ambient: [0, 0, 0],
-      hemisphere: [],
-      directional: [],
-      point: [],
-      spot: [],
-    };
-    const color_of = (light: any) =>
-      new Vector3(light.color.r, light.color.g, light.color.b).multiplyScalar(
-        light.intensity,
-      );
-    scene.traverseVisible((object: any) => {
-      if (!object.isLight) return;
-      if (object.isAmbientLight) {
-        lights.ambient[0] += object.color.r * object.intensity;
-        lights.ambient[1] += object.color.g * object.intensity;
-        lights.ambient[2] += object.color.b * object.intensity;
-      } else if (object.isHemisphereLight) {
-        lights.hemisphere.push({
-          sky: color_of(object),
-          ground: new Vector3(
-            object.groundColor.r,
-            object.groundColor.g,
-            object.groundColor.b,
-          ).multiplyScalar(object.intensity),
-          up: new Vector3()
-            .setFromMatrixPosition(object.matrixWorld)
-            .normalize(),
-        });
-      } else if (object.isDirectionalLight || object.isSpotLight) {
-        // a target that isn't in the scene is never updated by it
-        if (!object.target.parent) object.target.updateMatrixWorld();
-        const position = new Vector3().setFromMatrixPosition(
-          object.matrixWorld,
-        );
-        const target = new Vector3().setFromMatrixPosition(
-          object.target.matrixWorld,
-        );
-        const direction = position.clone().sub(target).normalize();
-        if (object.isDirectionalLight)
-          lights.directional.push({ direction, color: color_of(object) });
-        else
-          lights.spot.push({
-            position,
-            direction,
-            color: color_of(object),
-            distance: object.distance,
-            decay: object.decay,
-            coneCos: Math.cos(object.angle),
-            penumbraCos: Math.cos(object.angle * (1 - object.penumbra)),
-          });
-      } else if (object.isPointLight) {
-        lights.point.push({
-          position: new Vector3().setFromMatrixPosition(object.matrixWorld),
-          color: color_of(object),
-          distance: object.distance,
-          decay: object.decay,
-        });
-      }
-    });
-    this.#lights = lights;
-  }
-
-  #gather_fog(scene: Scene) {
-    const fog = scene.fog as any;
-    if (!fog) {
-      this.#fog = null;
-      return;
-    }
-    this.#fog = {
-      color: [fog.color.r, fog.color.g, fog.color.b],
-      near: fog.isFog ? fog.near : 0,
-      far: fog.isFog ? fog.far : 0,
-      density: fog.isFogExp2 ? fog.density : 0,
-    };
-  }
-
-  /** The things to draw, in the order three.js draws them */
-  #gather_items(scene: Scene, camera: Camera): Item[] {
-    const opaque: Item[] = [];
-    const transparent: Item[] = [];
-    scene.traverseVisible((object: any) => {
-      if (!(object.isMesh || object.isLine || object.isPoints)) return;
-      if (!camera.layers.test(object.layers)) return;
-      const geometry: BufferGeometry = object.geometry;
-      if (!geometry?.attributes?.position) return;
-
-      if (object.frustumCulled && !object.isInstancedMesh) {
-        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-        _sphere.copy(geometry.boundingSphere!).applyMatrix4(object.matrixWorld);
-        if (!this.#frustum.intersectsSphere(_sphere)) return;
-      }
-
-      _vector
-        .setFromMatrixPosition(object.matrixWorld)
-        .applyMatrix4(this.#view_projection);
-      const z = _vector.z;
-      const count = geometry.index
-        ? geometry.index.count
-        : geometry.attributes.position.count;
-      const range_start = geometry.drawRange.start;
-      const range_end = Math.min(count, range_start + geometry.drawRange.count);
-      const add = (material: Material, start: number, end: number) => {
-        if (!material?.visible || end <= start) return;
-        const item = { object, geometry, material, start, end, z };
-        (material.transparent ? transparent : opaque).push(item);
-      };
-
-      if (Array.isArray(object.material)) {
-        for (const group of geometry.groups)
-          add(
-            object.material[group.materialIndex ?? 0],
-            Math.max(range_start, group.start),
-            Math.min(range_end, group.start + group.count),
-          );
-      } else add(object.material, range_start, range_end);
-    });
-
-    const order = (a: Item, b: Item) =>
-      a.object.renderOrder - b.object.renderOrder;
-    opaque.sort((a, b) => order(a, b) || a.z - b.z);
-    transparent.sort((a, b) => order(a, b) || b.z - a.z);
-    return opaque.concat(transparent);
-  }
-
   #draw(item: Item) {
     const object = item.object as any;
-    const surface = read_surface(item.material);
+    const surface = readSurface(item.material);
     const instances = object.isInstancedMesh ? object.count : 1;
     const previous = this.#previous_worlds.get(object) ?? object.matrixWorld;
     for (let instance = 0; instance < instances; instance++) {
@@ -509,7 +327,7 @@ export class SoftwareRenderer {
         _previous_world.multiply(_instance);
       }
       this.#transform(item.geometry, surface);
-      if (object.isMesh && !surface_wireframe(item.material))
+      if (object.isMesh && !isWireframe(item.material))
         this.#draw_triangles(item, surface);
       else if (object.isPoints) this.#draw_points(item, surface);
       else this.#draw_lines(item, surface, object.isMesh);
@@ -1242,95 +1060,6 @@ function attenuation(distance: number, cutoff: number, decay: number): number {
     falloff *= Math.pow(saturate(1 - ratio), 2);
   }
   return falloff;
-}
-
-function surface_wireframe(material: Material): boolean {
-  return !!(material as any).wireframe;
-}
-
-/** Reads the settings this renderer uses from a material */
-function read_surface(material: Material): Surface {
-  const m = material as any;
-  const color: Color | undefined = m.color;
-  const emissive: Color | undefined = m.emissive;
-  const emissive_intensity = m.emissiveIntensity ?? 1;
-  const specular: Color | undefined = m.specular;
-  const shading: Shading = m.isMeshNormalMaterial
-    ? "normal"
-    : m.isMeshMatcapMaterial
-      ? "matcap"
-      : m.isMeshToonMaterial
-        ? "toon"
-        : m.isMeshStandardMaterial
-          ? "standard"
-          : m.isMeshPhongMaterial
-            ? "phong"
-            : m.isMeshLambertMaterial
-              ? "lambert"
-              : "basic";
-  return {
-    shading,
-    r: color?.r ?? 1,
-    g: color?.g ?? 1,
-    b: color?.b ?? 1,
-    opacity: m.opacity ?? 1,
-    emissive: emissive
-      ? [
-          emissive.r * emissive_intensity,
-          emissive.g * emissive_intensity,
-          emissive.b * emissive_intensity,
-        ]
-      : [0, 0, 0],
-    map: sampler(m.map),
-    matcap: sampler(m.matcap),
-    vertexColors: !!m.vertexColors,
-    flat: !!m.flatShading,
-    side: m.side ?? FRONT_SIDE,
-    blend: !!m.transparent,
-    alphaTest: m.alphaTest ?? 0,
-    depthTest: m.depthTest !== false,
-    depthWrite: m.depthWrite !== false,
-    fog: m.fog !== false,
-    specular: specular
-      ? [specular.r, specular.g, specular.b]
-      : [0.067, 0.067, 0.067],
-    shininess: Math.max(m.shininess ?? 30, 1e-4),
-    roughness: m.roughness ?? 1,
-    metalness: m.metalness ?? 0,
-  };
-}
-
-/**
- * A sampler for a texture whose pixels are in memory: a `DataTexture`, or
- * any texture whose `image` has `data` (or `pixels`), `width` and `height`.
- * Textures loaded from image files in a browser have no pixels here, so
- * they are ignored; use `createTexture()` with `loadImage()` instead.
- */
-function sampler(texture: Texture | null | undefined): Sampler | null {
-  if (!texture) return null;
-  const image = texture.image as
-    | {
-        data?: ArrayLike<number>;
-        pixels?: ArrayLike<number>;
-        width?: number;
-        height?: number;
-      }
-    | undefined;
-  const data = image?.data ?? image?.pixels;
-  if (!data || !image?.width || !image?.height) return null;
-  if (texture.matrixAutoUpdate) texture.updateMatrix();
-  return {
-    data,
-    scale: data instanceof Float32Array ? 1 : 255,
-    width: image.width,
-    height: image.height,
-    srgb: texture.colorSpace === "srgb",
-    flipY: texture.flipY,
-    nearest: texture.magFilter === NEAREST_FILTER,
-    wrapS: texture.wrapS,
-    wrapT: texture.wrapT,
-    matrix: texture.matrix.elements,
-  };
 }
 
 function wrap(value: number, mode: number): number {

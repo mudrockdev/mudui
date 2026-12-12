@@ -18,7 +18,9 @@
     renderer={three?.renderer}
     renderScale={three?.renderScale}
     upscaler={three?.upscaler}
+    gpu={three?.gpu}
     frameGeneration={three?.frameGeneration}
+    onstats={three?.onstats}
     grow
     onframe={(delta, time) => {
       animate(delta, time);

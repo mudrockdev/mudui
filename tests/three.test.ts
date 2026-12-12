@@ -5,9 +5,26 @@ import { parseColor } from "../src/lib/renderer/style.ts";
 import { renderTest } from "../src/lib/testing/index.ts";
 import { generateFrame } from "../src/lib/three/frame-generation.ts";
 import { easuUpscale, fsrUpscale, rcasSharpen } from "../src/lib/three/fsr.ts";
+import { Fsr3 } from "../src/lib/three/fsr3/fsr3.ts";
+import { GpuRenderer } from "../src/lib/three/gpu-renderer.ts";
 import { createTexture } from "../src/lib/three/index.ts";
 import { SoftwareRenderer } from "../src/lib/three/renderer.ts";
+import type { ThreeViewStats } from "../src/lib/three/types.ts";
 import ThreeScene from "./fixtures/ThreeScene.svelte";
+
+/** Why FSR 3 can't run here, or null when it can */
+const fsr3_problem = (() => {
+  try {
+    const renderer = GpuRenderer.open();
+    try {
+      return Fsr3.unsupported(renderer);
+    } finally {
+      renderer.dispose();
+    }
+  } catch (error) {
+    return (error as Error).message;
+  }
+})();
 
 /** The RGBA bytes of the pixel at (x, y) */
 function pixel(image: RgbaImage, x: number, y: number): number[] {
@@ -301,19 +318,22 @@ describe("ThreeView", () => {
     return scene;
   };
 
-  test("renders the scene into its box with half blocks", () => {
-    const t = renderTest(ThreeScene, {
-      width: 20,
-      height: 6,
-      props: { scene: red_scene(), camera: flat_camera() },
+  // with gpu on, it draws on the GPU when there is one, and on the CPU otherwise
+  for (const gpu of [true, false]) {
+    test(`renders the scene into its box with half blocks, gpu: ${gpu}`, () => {
+      const t = renderTest(ThreeScene, {
+        width: 20,
+        height: 6,
+        props: { scene: red_scene(), camera: flat_camera(), gpu },
+      });
+      const screen = t.screen();
+      expect(screen.styleAt(0, 0).bg).toBe(parseColor("#ff0000")!);
+      expect(screen.styleAt(7, 3).bg).toBe(parseColor("#ff0000")!);
+      expect(screen.styleAt(8, 0).bg).toBe(-1);
+      expect(t.frame().split("\n")[4]).toBe("under");
+      t.unmount();
     });
-    const screen = t.screen();
-    expect(screen.styleAt(0, 0).bg).toBe(parseColor("#ff0000")!);
-    expect(screen.styleAt(7, 3).bg).toBe(parseColor("#ff0000")!);
-    expect(screen.styleAt(8, 0).bg).toBe(-1);
-    expect(t.frame().split("\n")[4]).toBe("under");
-    t.unmount();
-  });
+  }
 
   test("animates the scene while it isn't paused", async () => {
     const scene = red_scene();
@@ -338,6 +358,62 @@ describe("ThreeView", () => {
     const after = frames;
     await Bun.sleep(20);
     expect(frames).toBe(after);
+  });
+
+  // Stats come about once a second, so the three views run side by side
+  test("reports which upscaler and frame generation ran", async () => {
+    const views = [
+      { gpu: true, upscaler: "fsr" },
+      { gpu: false, upscaler: "fsr" },
+      { gpu: true, upscaler: "fsr1" },
+    ] as const;
+    const reports: (ThreeViewStats | null)[] = views.map(() => null);
+    const tests = views.map(({ gpu, upscaler }, i) => {
+      const scene = red_scene();
+      scene.add(quad("white", 0.5));
+      const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
+      camera.position.z = 3;
+      return renderTest(ThreeScene, {
+        width: 20,
+        height: 6,
+        props: {
+          scene,
+          camera,
+          gpu,
+          upscaler,
+          paused: false,
+          frameGeneration: true,
+          renderScale: 0.5,
+          onstats: (stats: ThreeViewStats) => (reports[i] = stats),
+        },
+      });
+    });
+    const started = performance.now();
+    while (reports.includes(null) && performance.now() - started < 3000) {
+      for (const t of tests) t.frame();
+      await Bun.sleep(10);
+    }
+    for (const t of tests) t.unmount();
+    const [best, cpu, fsr1] = reports;
+
+    if (fsr3_problem === null) {
+      expect(best!.upscaledWith).toBe("fsr3");
+      expect(best!.frameGeneration).toBe("fsr3");
+      expect(best!.fsr3Unavailable).toBeNull();
+    } else {
+      expect(best!.upscaledWith).toBe("fsr1");
+      expect(best!.frameGeneration).toBe("mudui");
+      expect(best!.fsr3Unavailable).toBeString();
+    }
+    // without the GPU, FSR 1 and mudui's frame generation stand in
+    expect(cpu!.upscaledWith).toBe("fsr1");
+    expect(cpu!.frameGeneration).toBe("mudui");
+    expect(cpu!.fsr3Unavailable).toContain("GpuRenderer");
+    expect(cpu!.renderDevice).toBe("CPU");
+    // "fsr1" asks for FSR 1, so FSR 3 isn't missed
+    expect(fsr1!.upscaledWith).toBe("fsr1");
+    expect(fsr1!.frameGeneration).toBe("mudui");
+    expect(fsr1!.fsr3Unavailable).toBeNull();
   });
 
   test("renders the next frame only once the app has drawn the last one", async () => {

@@ -28,11 +28,12 @@
  *   (decoding to RGBA, from bytes already in memory), and frames of a picture
  *   viewer drawn with half blocks and with each terminal graphics protocol
  *   (the `image/` scenarios; `--filter image` runs only these).
- * - **3D**: each step of `ThreeView`'s pipeline on its own (the software
- *   renderer at a few sizes, FSR 1 and bilinear upscaling, frame
- *   generation), and a `ThreeView` running in an app with no frame cap, with
- *   different render scales, upscalers and frame generation (`three/`
- *   names; `--filter three` runs only these).
+ * - **3D**: each step of `ThreeView`'s pipeline on its own (drawing the
+ *   scene on the CPU and on the GPU through Vulkan at a few sizes, FSR 1 on
+ *   the CPU and on the GPU, bilinear upscaling, frame generation), and a
+ *   `ThreeView` running in an app with no frame cap, with different render
+ *   scales, upscalers and frame generation, on the GPU and on the CPU
+ *   (`three/` names; `--filter three` runs only these).
  *
  * Everything runs against a `VirtualTerminal`, so terminal emulator speed is
  * not included: `bytes/frame` is the best proxy for that cost.
@@ -49,8 +50,14 @@ import { parseArgs } from "util";
 const { App, VirtualTerminal, computeLayout, paintScreen, loadImage } =
   await import("../src/lib/index.ts");
 const { flushSync } = await import("svelte");
-const { SoftwareRenderer, fsrUpscale, generateFrame } =
-  await import("../src/lib/three/index.ts");
+const {
+  SoftwareRenderer,
+  GpuRenderer,
+  fsrUpscale,
+  generateFrame,
+  GpuFsr,
+  Fsr3,
+} = await import("../src/lib/three/index.ts");
 const { resample } = await import("../src/lib/renderer/image.ts");
 const { createScene } = await import("./three-scene.ts");
 type AppT = InstanceType<typeof App>;
@@ -76,6 +83,7 @@ const SCHEDULER_TIME = args.quick ? 600 : 2000;
 
 // ── scenarios ────────────────────────────────────────────────────────────────
 
+import type { ThreeViewStats } from "../src/lib/three/index.ts";
 import type { Bench } from "./bench.ts";
 
 interface Ctx {
@@ -686,12 +694,25 @@ interface PipelineStep {
   prepare: () => () => void;
 }
 
-/** A renderer with its own copy of the scene, drawing at `width`×`height` */
-function sceneRenderer(width: number, height: number) {
+/** Whether this machine can draw scenes with Vulkan */
+const canRenderOnGpu = (() => {
+  try {
+    GpuRenderer.open().dispose();
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * A renderer with its own copy of the scene, drawing at `width`×`height`,
+ * on the CPU or the GPU
+ */
+function sceneRenderer(width: number, height: number, gpu = false) {
   const { scene, camera, animate } = createScene();
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  const renderer = new SoftwareRenderer();
+  const renderer = gpu ? GpuRenderer.open() : new SoftwareRenderer();
   renderer.setSize(width, height);
   let time = 0;
   /** Moves the scene on by one frame at 30 fps and renders it */
@@ -707,27 +728,46 @@ const renderStep = (
   width: number,
   height: number,
   about: string,
+  gpu = false,
 ): PipelineStep => ({
-  name: `three/render/${width}x${height}`,
-  step: `render (${about})`,
+  name: `three/render${gpu ? "-gpu" : ""}/${width}x${height}`,
+  step: `render on the ${gpu ? "GPU" : "CPU"} (${about})`,
   size: `${width}x${height}`,
   pixels: width * height,
-  prepare: () => sceneRenderer(width, height),
+  prepare: () => sceneRenderer(width, height, gpu),
 });
 
+/** FSR on the GPU, or null when this machine has no Vulkan device */
+const gpuFsr = (() => {
+  try {
+    return GpuFsr.open();
+  } catch {
+    return null;
+  }
+})();
+
+const UPSCALE_STEPS = {
+  fsr: "FSR 1 upscale on the CPU",
+  "fsr-gpu": "FSR 1 upscale on the GPU",
+  bilinear: "bilinear upscale",
+};
+
 const upscaleStep = (
-  kind: "fsr" | "bilinear",
+  kind: keyof typeof UPSCALE_STEPS,
   from: [number, number],
   to: [number, number],
 ): PipelineStep => ({
   name: `three/${kind}/${from.join("x")}-${to.join("x")}`,
-  step: kind === "fsr" ? "FSR 1 upscale (EASU + RCAS)" : "bilinear upscale",
+  step: UPSCALE_STEPS[kind],
   size: `${from.join("x")} → ${to.join("x")}`,
   pixels: to[0] * to[1],
   prepare: () => {
     const frame = sceneRenderer(...from)();
     const [width, height] = to;
     if (kind === "fsr") return () => fsrUpscale(frame, width, height);
+    if (kind === "fsr-gpu") {
+      return () => gpuFsr!.upscale(frame, width, height);
+    }
     const crop = { x: 0, y: 0, width: frame.width, height: frame.height };
     return () => resample(frame, crop, width, height);
   },
@@ -747,6 +787,59 @@ const frameGenerationStep = (width: number, height: number): PipelineStep => ({
   },
 });
 
+/** Whether FSR 3 can run here: a hardware GPU with what it needs */
+const canRunFsr3 = (() => {
+  if (!canRenderOnGpu) return false;
+  const renderer = GpuRenderer.open();
+  try {
+    return Fsr3.unsupported(renderer) === null;
+  } finally {
+    renderer.dispose();
+  }
+})();
+
+/**
+ * FSR 3 from start to finish: render on the GPU, upscale (when `from` is
+ * smaller), generate the frame in between (with `framegen`), and bring the
+ * frames back to the CPU
+ */
+const fsr3Step = (
+  from: [number, number],
+  to: [number, number],
+  framegen: boolean,
+): PipelineStep => {
+  const upscales = from[0] < to[0];
+  const parts = [
+    "render on the GPU",
+    ...(upscales ? ["FSR 3 upscale"] : []),
+    ...(framegen ? ["FSR 3 frame generation"] : []),
+  ];
+  return {
+    name: `three/fsr3${framegen ? "-framegen" : ""}/${upscales ? `${from.join("x")}-` : ""}${to.join("x")}`,
+    step: parts.join(" + "),
+    size: upscales ? `${from.join("x")} → ${to.join("x")}` : to.join("x"),
+    pixels: to[0] * to[1],
+    prepare: () => {
+      const { scene, camera, animate } = createScene();
+      camera.aspect = to[0] / to[1];
+      camera.updateProjectionMatrix();
+      const fsr3 = new Fsr3(GpuRenderer.open(), ...to);
+      let time = 0;
+      return () => {
+        time += 1 / 30;
+        animate(1 / 30, time);
+        return fsr3.render(scene, camera, {
+          renderWidth: from[0],
+          renderHeight: from[1],
+          sharpness: 0.2,
+          frameGeneration: framegen,
+          deltaTime: 1000 / 30,
+        });
+      };
+    },
+  };
+};
+
 // 120x78: half blocks in a 120x40 terminal. 640x400: about the most a
 // ThreeView shows by default (maxPixels 256,000) with a graphics protocol.
 const pipelineSteps: PipelineStep[] = [
@@ -754,9 +847,29 @@ const pipelineSteps: PipelineStep[] = [
   renderStep(320, 200, "scale 0.5"),
   renderStep(480, 300, "scale 0.75"),
   renderStep(640, 400, "full size"),
+  ...(canRenderOnGpu
+    ? [
+        renderStep(120, 78, "half blocks", true),
+        renderStep(320, 200, "scale 0.5", true),
+        renderStep(640, 400, "full size", true),
+      ]
+    : []),
   upscaleStep("fsr", [320, 200], [640, 400]),
   upscaleStep("fsr", [480, 300], [640, 400]),
+  ...(gpuFsr
+    ? [
+        upscaleStep("fsr-gpu", [320, 200], [640, 400]),
+        upscaleStep("fsr-gpu", [480, 300], [640, 400]),
+      ]
+    : []),
   upscaleStep("bilinear", [320, 200], [640, 400]),
+  ...(canRunFsr3
+    ? [
+        fsr3Step([320, 200], [640, 400], false),
+        fsr3Step([320, 200], [640, 400], true),
+        fsr3Step([640, 400], [640, 400], true),
+      ]
+    : []),
   frameGenerationStep(320, 200),
   frameGenerationStep(640, 400),
 ];
@@ -780,6 +893,8 @@ interface ThreeAppResult {
   /** Size frames are rendered at, and shown at */
   rendered: string;
   shown: string;
+  /** What scaled the frames up and made the ones in between, from the view's stats */
+  method: string;
   /** Frames the app wrote per second (generated ones included) */
   frames: number;
   /** Frames the renderer drew per second */
@@ -789,6 +904,22 @@ interface ThreeAppResult {
   cpu: number;
   bytes: number;
 }
+
+/** Rows that run everything on the CPU, to compare with the GPU */
+const cpuApps: ThreeAppSetup[] = [
+  {
+    name: "three/app/kitty-cpu",
+    view: "kitty, on the CPU",
+    protocol: "kitty",
+    three: { gpu: false },
+  },
+  {
+    name: "three/app/kitty-fsr-cpu",
+    view: "kitty, scale 0.5 + FSR, on the CPU",
+    protocol: "kitty",
+    three: { renderScale: 0.5, upscaler: "fsr", gpu: false },
+  },
+];
 
 const threeApps: ThreeAppSetup[] = [
   { name: "three/app/blocks", view: "half blocks", protocol: "blocks" },
@@ -806,6 +937,17 @@ const threeApps: ThreeAppSetup[] = [
     protocol: "kitty",
     three: { renderScale: 0.5, upscaler: "fsr" },
   },
+  ...(canRunFsr3
+    ? [
+        {
+          name: "three/app/kitty-fsr1",
+          view: "kitty, scale 0.5 + FSR 1",
+          protocol: "kitty",
+          three: { renderScale: 0.5, upscaler: "fsr1" },
+        } satisfies ThreeAppSetup,
+      ]
+    : []),
+  ...(canRenderOnGpu || gpuFsr ? cpuApps : []),
   {
     name: "three/app/kitty-bilinear",
     view: "kitty, scale 0.5 + bilinear",
@@ -824,7 +966,25 @@ const threeApps: ThreeAppSetup[] = [
     protocol: "kitty",
     three: { renderScale: 0.5, upscaler: "fsr", frameGeneration: true },
   },
+  ...(canRunFsr3
+    ? [
+        {
+          name: "three/app/kitty-fsr1-framegen",
+          view: "kitty, scale 0.5 + FSR 1, frame generation",
+          protocol: "kitty",
+          three: { renderScale: 0.5, upscaler: "fsr1", frameGeneration: true },
+        } satisfies ThreeAppSetup,
+      ]
+    : []),
 ];
+
+/** How the "ran" column names upscalers and frame generation */
+const METHODS = {
+  fsr3: "FSR 3",
+  fsr1: "FSR 1",
+  bilinear: "bilinear",
+  mudui: "mudui",
+};
 
 /**
  * Runs a ThreeView as fast as it goes (its timer at 1000 fps, the app's
@@ -847,18 +1007,36 @@ async function runThreeApp(setup: ThreeAppSetup): Promise<ThreeAppResult> {
     frames++;
     bytes += data.length;
   };
-  const renderer = new SoftwareRenderer();
+  // like ThreeView's own choice, but made here so the renders can be counted
+  const renderer =
+    canRenderOnGpu && setup.three?.gpu !== false
+      ? GpuRenderer.open()
+      : new SoftwareRenderer();
+  const count = () => {
+    if (!measuring) return;
+    renders++;
+    renderTime += renderer.info.time;
+  };
   const render = renderer.render.bind(renderer);
   renderer.render = (scene, camera) => {
     const frame = render(scene, camera);
-    if (measuring) {
-      renders++;
-      renderTime += renderer.info.time;
-    }
+    count();
     return frame;
   };
+  // FSR 3 keeps frames on the GPU, so it draws them with renderOnGpu()
+  if (renderer instanceof GpuRenderer) {
+    const render_on_gpu = renderer.renderOnGpu.bind(renderer);
+    renderer.renderOnGpu = (scene, camera) => {
+      const images = render_on_gpu(scene, camera);
+      count();
+      return images;
+    };
+  }
+  let stats: ThreeViewStats | null = null;
 
-  const bench: Bench = { three: { ...setup.three, renderer } };
+  const bench: Bench = {
+    three: { ...setup.three, renderer, onstats: (s) => (stats = s) },
+  };
   const app = new App(component, {
     terminal,
     context: new Map([["bench", bench]]),
@@ -877,9 +1055,17 @@ async function runThreeApp(setup: ThreeAppSetup): Promise<ThreeAppResult> {
   const shown = app.screen.images[0]?.image;
   app.exit();
 
+  const final = stats as ThreeViewStats | null;
+  const method = [
+    final?.upscaledWith ? METHODS[final.upscaledWith] : "",
+    final?.frameGeneration ? `${METHODS[final.frameGeneration]} frames` : "",
+  ]
+    .filter(Boolean)
+    .join(" + ");
   return {
     name: setup.name,
     view: setup.view,
+    method: method || "—",
     rendered: `${renderer.width}x${renderer.height}`,
     shown: shown ? `${shown.width}x${shown.height}` : "",
     frames: (frames / elapsed) * 1000,
@@ -938,7 +1124,7 @@ const delta = (now: number, name: string) => {
 };
 
 console.log(
-  `mudui benchmarks · bun ${Bun.version} · ${cpus()[0]?.model.trim()} · ${process.platform}-${process.arch}\n`,
+  `mudui benchmarks · bun ${Bun.version} · ${cpus()[0]?.model.trim()}${gpuFsr ? ` · ${gpuFsr.deviceName}` : ""} · ${process.platform}-${process.arch}\n`,
 );
 
 const selected = scenarios.filter(
@@ -1123,12 +1309,17 @@ for (const setup of threeApps) {
   progress("");
 }
 if (threeResults.length) {
+  const where_3d =
+    canRenderOnGpu || gpuFsr
+      ? `drawn and upscaled on ${gpuFsr?.deviceName ?? "the GPU"} unless a row says CPU`
+      : "drawn and upscaled on the CPU";
   console.log(
-    "3D in an app (ThreeView in a 120x40 terminal, no frame cap; the scene is drawn on the CPU)\n",
+    `3D in an app (ThreeView in a 120x40 terminal, no frame cap; ${where_3d})\n`,
   );
   table(
     [
       "view",
+      "ran",
       "rendered at",
       "shown at",
       "frames/s",
@@ -1139,6 +1330,7 @@ if (threeResults.length) {
     ],
     threeResults.map((r) => [
       r.view,
+      r.method,
       r.rendered,
       r.shown,
       r.frames.toFixed(1),
@@ -1147,10 +1339,10 @@ if (threeResults.length) {
       `${Math.round(r.cpu)}%`,
       kb(r.bytes),
     ]),
-    new Set([3, 4, 5, 6, 7]),
+    new Set([4, 5, 6, 7, 8]),
   );
   console.log(
-    "frames/s: frames written to the terminal, generated ones included. renders/s: frames the renderer drew.\n",
+    'frames/s: frames written to the terminal, generated ones included. renders/s: frames the renderer drew. ran: what upscaled and generated frames ("FSR" is FSR 3 where it can run).\n',
   );
 }
 
@@ -1238,6 +1430,7 @@ if (args.json) {
       {
         bun: Bun.version,
         cpu: cpus()[0]?.model,
+        gpu: gpuFsr?.deviceName ?? null,
         date: new Date().toISOString(),
         frames,
         scheduler,

@@ -1,0 +1,19 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+// Puts the alpha that FSR 3's frame generation interpolated as gray (see
+// alpha-split.comp) into the generated frame.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// the interpolated alpha, as gray
+layout(set = 0, binding = 0) uniform texture2D alpha;
+// the generated frame, which gets its alpha here
+layout(set = 0, binding = 1, rgba8) uniform image2D generated;
+
+void main() {
+  ivec2 size = imageSize(generated);
+  ivec2 position = ivec2(gl_GlobalInvocationID.xy);
+  if (position.x >= size.x || position.y >= size.y) return;
+  vec4 color = imageLoad(generated, position);
+  imageStore(generated, position, vec4(color.rgb, texelFetch(alpha, position, 0).r));
+}

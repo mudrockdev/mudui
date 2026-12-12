@@ -1,0 +1,41 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+// The last step after FSR 3: turns its upscaled linear colors back into
+// sRGB bytes for the terminal, and adds alpha. FSR 3 keeps only color, so
+// alpha comes from the rendered frame, scaled up bilinearly; without it,
+// the terminal's background couldn't show around the scene. The rendered
+// frame was shifted by the jitter, so it is read shifted back.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// FSR 3's output: linear colors at the output size
+layout(set = 0, binding = 0) uniform texture2D upscaled;
+// the rendered frame, for its alpha
+layout(set = 0, binding = 1) uniform texture2D rendered;
+layout(set = 0, binding = 2) uniform sampler linear_clamp;
+// the finished frame: sRGB colors and alpha
+layout(set = 0, binding = 3, rgba8) uniform writeonly image2D finished;
+
+layout(set = 0, binding = 4, std140) uniform finish_settings {
+  // how far the rendered frame was shifted, as a fraction of its size
+  vec2 jitter;
+};
+
+vec3 to_srgb(vec3 linear) {
+  linear = clamp(linear, 0.0, 1.0);
+  return mix(
+    linear * 12.92,
+    1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
+    greaterThan(linear, vec3(0.0031308))
+  );
+}
+
+void main() {
+  ivec2 size = imageSize(finished);
+  ivec2 position = ivec2(gl_GlobalInvocationID.xy);
+  if (position.x >= size.x || position.y >= size.y) return;
+  vec3 color = texelFetch(upscaled, position, 0).rgb;
+  vec2 uv = (vec2(position) + 0.5) / vec2(size) + jitter;
+  float alpha = textureLod(sampler2D(rendered, linear_clamp), uv, 0.0).a;
+  imageStore(finished, position, vec4(to_srgb(color), alpha));
+}
