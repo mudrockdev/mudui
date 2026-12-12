@@ -1,5 +1,5 @@
-import { highlight } from '#lib/server/highlight.ts';
-import type { PageServerLoad } from './$types';
+import { highlight } from "#lib/server/highlight.ts";
+import type { PageServerLoad } from "./$types";
 
 const counter = `
 <script lang="ts">
@@ -24,6 +24,6 @@ await app.waitUntilExit();`;
 
 // Runs while the site is prerendered, so the page ships plain HTML
 export const load: PageServerLoad = async () => ({
-	counter: await highlight(counter, 'svelte'),
-	main: await highlight(main, 'typescript')
+  counter: await highlight(counter, "svelte"),
+  main: await highlight(main, "typescript"),
 });

@@ -15,12 +15,15 @@
       {#each events as event}
         <txt>
           <txt dim>{event.time}</txt>
-          <txt color={event.text === "Build failed" ? "red" : undefined}>{event.text}</txt>
+          <txt color={event.text === "Build failed" ? "red" : undefined}
+            >{event.text}</txt
+          >
         </txt>
       {/each}
     </ScrollView>
   </box>
   <txt dim>
-    Row {offset + 1} of {events.length}. Scroll with the wheel, or Tab then ↑ ↓ PgUp PgDn
+    Row {offset + 1} of {events.length}. Scroll with the wheel, or Tab then ↑ ↓
+    PgUp PgDn
   </txt>
 </box>

@@ -21,6 +21,7 @@
       onsubmit={() => (ordered = true)}
     />
   </box>
-  <txt>{ordered ? "Ordered" : "Chosen"}: {toppings.join(", ") || "nothing"}</txt>
+  <txt>{ordered ? "Ordered" : "Chosen"}: {toppings.join(", ") || "nothing"}</txt
+  >
   <txt dim>↑ ↓ move, Space toggles, a toggles all, Enter orders</txt>
 </box>

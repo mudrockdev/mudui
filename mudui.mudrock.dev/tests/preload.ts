@@ -8,41 +8,45 @@
  * library's components share one copy of svelte, as on the site, and "mudui"
  * is the library's source.
  */
-import { plugin } from 'bun';
-import { compile } from 'svelte/compiler';
-import { mudui, normalizeWhitespace, rendererPath } from '../../src/lib/bun/plugin.ts';
+import { plugin } from "bun";
+import { compile } from "svelte/compiler";
+import {
+  mudui,
+  normalizeWhitespace,
+  rendererPath,
+} from "../../src/lib/bun/plugin.ts";
 
-const library = Bun.fileURLToPath(new URL('../../src/lib/', import.meta.url));
+const library = Bun.fileURLToPath(new URL("../../src/lib/", import.meta.url));
 
 /** Where an import in a demo goes */
 function resolveDemoImport(specifier: string): string {
-	if (specifier === 'mudui') return `${library}index.ts`;
-	return Bun.resolveSync(specifier, library);
+  if (specifier === "mudui") return `${library}index.ts`;
+  return Bun.resolveSync(specifier, library);
 }
 
 // Registered before mudui(), so it gets the demos: Bun uses the first matching plugin
 plugin({
-	name: 'mudui-site-demos',
-	setup(build) {
-		build.onLoad(
-			{ filter: /[\\/]src[\\/]lib[\\/]demos[\\/][^\\/]+\.svelte$/ },
-			async ({ path }) => {
-				const source = normalizeWhitespace(await Bun.file(path).text(), path);
-				const { js } = compile(source, {
-					filename: path,
-					generate: 'client',
-					css: 'external',
-					experimental: { customRenderer: () => rendererPath }
-				});
-				const contents = js.code.replaceAll(
-					/\b(from|import)\s*(["'])((?:svelte|mudui)(?:\/[^"']*)?)\2/g,
-					(_, keyword: string, _quote: string, specifier: string) =>
-						`${keyword} ${JSON.stringify(resolveDemoImport(specifier))}`
-				);
-				return { contents, loader: 'js' };
-			}
-		);
-	}
+  name: "mudui-site-demos",
+  setup(build) {
+    build.onLoad(
+      { filter: /[\\/]src[\\/]lib[\\/]demos[\\/][^\\/]+\.svelte$/ },
+      async ({ path }) => {
+        const source = normalizeWhitespace(await Bun.file(path).text(), path);
+        const { js } = compile(source, {
+          filename: path,
+          generate: "client",
+          css: "external",
+          experimental: { customRenderer: () => rendererPath },
+        });
+        const contents = js.code.replaceAll(
+          /\b(from|import)\s*(["'])((?:svelte|mudui)(?:\/[^"']*)?)\2/g,
+          (_, keyword: string, _quote: string, specifier: string) =>
+            `${keyword} ${JSON.stringify(resolveDemoImport(specifier))}`,
+        );
+        return { contents, loader: "js" };
+      },
+    );
+  },
 });
 
 // the library's own components

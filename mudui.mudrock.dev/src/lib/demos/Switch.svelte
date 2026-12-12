@@ -25,5 +25,7 @@
     />
   </box>
   <txt>Radios on: {radios || "none"}</txt>
-  <txt dim>Tab moves, Space or a click flips a switch, ← → turn it off or on</txt>
+  <txt dim
+    >Tab moves, Space or a click flips a switch, ← → turn it off or on</txt
+  >
 </box>
