@@ -1,0 +1,22 @@
+{
+  "name": "mudui-showcase",
+  "version": "0.0.1",
+  "license": "MIT",
+  "private": true,
+  "description": "Images and three.js 3D in the terminal with mudui",
+  "type": "module",
+  "scripts": {
+    "start": "bun --conditions=mudui-source src/main.ts"
+  },
+  "dependencies": {
+    "mudui": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "peerDependencies": {
+    "svelte": "^5.60.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/three": "^0.187.0"
+  }
+}

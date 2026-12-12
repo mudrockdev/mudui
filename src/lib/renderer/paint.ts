@@ -3,6 +3,14 @@
  * geometry (used for hit testing and `layout` events).
  */
 import { intersect, type Rect } from "./geometry.js";
+import {
+  blockCell,
+  DEFAULT_CELL_SIZE,
+  fitImage,
+  scaledPixels,
+  type BlockCell,
+  type CellSize,
+} from "./image.js";
 import type { LayoutNode } from "./layout.js";
 import { Screen } from "./screen.js";
 import { mergeTextStyle, type TextStyle } from "./style.js";
@@ -122,6 +130,50 @@ function paint_text(n: LayoutNode, screen: Screen, clip: Rect) {
   }
 }
 
+/** The pixel size of a cell during the current paint pass (see `paintScreen`) */
+let cell_size: CellSize = DEFAULT_CELL_SIZE;
+
+const block: BlockCell = { char: " ", fg: 0, bg: 0 };
+
+/**
+ * Paints a `<bitmap>` with half blocks: each cell shows two pixels, the top
+ * one in the foreground color of `▀` and the bottom one in its background.
+ */
+function paint_bitmap(n: LayoutNode, screen: Screen, clip: Rect) {
+  const { image, fit, graphics } = n.bitmap!;
+  if (!image) return;
+  const fitted = fitImage(image, n.inner, fit, cell_size);
+  if (!fitted) return;
+  const { rect, crop } = fitted;
+  const visible = intersect(rect, clip);
+  if (!visible) return;
+
+  const pixels = scaledPixels(image, crop, rect.width, rect.height * 2);
+  const stamp = screen.images.length + 1;
+  const under = new Int32Array(visible.width * visible.height);
+  const row_bytes = rect.width * 4;
+  let k = 0;
+  for (let y = visible.y; y < visible.y + visible.height; y++) {
+    const top_row = (y - rect.y) * 2 * row_bytes;
+    for (let x = visible.x; x < visible.x + visible.width; x++, k++) {
+      under[k] = screen.bg[y * screen.width + x];
+      const top = top_row + (x - rect.x) * 4;
+      blockCell(pixels, top, top + row_bytes, under[k], block);
+      screen.paintCell(x, y, block.char, block.fg, block.bg, stamp);
+    }
+  }
+  screen.images.push({
+    element: n.element,
+    image,
+    rect,
+    crop,
+    visible,
+    under,
+    graphics,
+    stamp,
+  });
+}
+
 export function paint(n: LayoutNode, screen: Screen, clip: Rect): void {
   const visible = intersect(n.rect, clip);
   record(n, visible);
@@ -138,6 +190,12 @@ export function paint(n: LayoutNode, screen: Screen, clip: Rect): void {
   if (s.bg !== undefined) screen.fill(visible, s.bg);
 
   if (s.border) paint_border(n, screen, visible);
+
+  if (n.bitmap) {
+    const area = intersect(n.inner, visible);
+    if (area) paint_bitmap(n, screen, area);
+    return;
+  }
 
   if (n.text) {
     paint_text(
@@ -172,12 +230,17 @@ export function paint(n: LayoutNode, screen: Screen, clip: Rect): void {
     if (child.style.absolute) paint(child, screen, child_clip);
 }
 
-/** Paints the tree onto a new screen of the given size */
+/**
+ * Paints the tree onto a new screen of the given size. `cellSize` is the size
+ * of a cell in pixels, which images use to keep their aspect ratio.
+ */
 export function paintScreen(
   tree: LayoutNode | null,
   width: number,
   height: number,
+  cellSize: CellSize = DEFAULT_CELL_SIZE,
 ): Screen {
+  cell_size = cellSize;
   const screen = new Screen(width, height);
   if (tree) paint(tree, screen, { x: 0, y: 0, width, height });
   return screen;

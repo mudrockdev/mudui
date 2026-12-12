@@ -31,7 +31,17 @@ export interface PasteInput {
   text: string;
 }
 
-export type InputEvent = KeyInput | MouseInput | PasteInput;
+/**
+ * The terminal's reply to `CSI 16 t`: the size of a cell in pixels. Not
+ * something the user did; the app uses it to size images.
+ */
+export interface CellSizeReport {
+  kind: "cellsize";
+  width: number;
+  height: number;
+}
+
+export type InputEvent = KeyInput | MouseInput | PasteInput | CellSizeReport;
 
 const CSI_TILDE: Record<number, string> = {
   1: "Home",
@@ -251,6 +261,13 @@ export class InputParser {
 
     if (final === "Z")
       return { event: key("Tab", sequence, { shift: true }), end };
+
+    // CSI 6 ; height ; width t: the cell size in pixels
+    if (final === "t" && nums[0] === 6 && nums[1] && nums[2])
+      return {
+        event: { kind: "cellsize", width: nums[2], height: nums[1] },
+        end,
+      };
 
     const name = CSI_LETTER[final];
     if (name) return { event: key(name, sequence, modifiers(nums[1])), end };

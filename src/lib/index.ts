@@ -39,10 +39,17 @@ export {
 export {
   InputParser,
   keySequence,
+  type CellSizeReport,
   type InputEvent,
   type KeyInput,
   type MouseInput,
 } from "./runtime/input.js";
+export { detectImageProtocol, type ImageProtocol } from "./runtime/graphics.js";
+export {
+  loadImage,
+  type ImageSource,
+  type LoadImageOptions,
+} from "./load-image.js";
 export {
   NodeTerminal,
   VirtualTerminal,
@@ -62,6 +69,7 @@ export { Screen, type ColorDepth } from "./renderer/screen.js";
 export { computeLayout } from "./renderer/layout.js";
 export { paintScreen } from "./renderer/paint.js";
 export { parseColor } from "./renderer/style.js";
+export { resample, type CellSize, type Crop } from "./renderer/image.js";
 export {
   stringWidth,
   truncate,
@@ -96,6 +104,7 @@ export { default as Box } from "./components/Box.svelte";
 export { default as Button } from "./components/Button.svelte";
 export { default as Checkbox } from "./components/Checkbox.svelte";
 export { default as Divider } from "./components/Divider.svelte";
+export { default as Image } from "./components/Image.svelte";
 export { default as KeyHints } from "./components/KeyHints.svelte";
 export { default as Modal } from "./components/Modal.svelte";
 export { default as Panel } from "./components/Panel.svelte";

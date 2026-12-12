@@ -93,12 +93,13 @@ bun main.ts
 
 ## Primitives
 
-Everything is built from two elements:
+Everything is built from three elements:
 
-| Element | What it is                                                                                            |
-| ------- | ----------------------------------------------------------------------------------------------------- |
-| `<box>` | A flex container (a column by default). Holds boxes, `<txt>` and loose text.                          |
-| `<txt>` | A block of wrapping text. Nested `<txt>` elements are inline, which is how you style parts of a line. |
+| Element    | What it is                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| `<box>`    | A flex container (a column by default). Holds boxes, `<txt>` and loose text.                          |
+| `<txt>`    | A block of wrapping text. Nested `<txt>` elements are inline, which is how you style parts of a line. |
+| `<bitmap>` | An image from raw pixels (`src`, `fit`). See [Images](#images).                                       |
 
 ```svelte
 <box row gap={1} padding="0 1" border="round" title="Status" borderColor="gray">
@@ -153,14 +154,15 @@ Every component has a live demo, running in the browser, with its code on [mudui
 
 **Layout and display**
 
-| Component                                             | Purpose                                                                                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `Box`, `Text`                                         | Component wrappers around `<box>` / `<txt>`                                                                                           |
-| `Panel`                                               | Bordered box with a title; the border lights up while something inside has focus                                                      |
-| `Collapsible`                                         | A header that shows or hides its content (Enter, arrows, click)                                                                       |
-| `ScrollView`                                          | Scrollable area with a scrollbar: `height`, `grow` or `maxHeight`; keys, wheel, `follow`; scrolls focused children into view          |
-| `LogView`                                             | Log output (`height` or `grow`): renders only the visible lines, so it stays fast with thousands; follows the end until you scroll up |
-| `Badge`, `Divider`, `Spacer`, `KeyHints`, `Scrollbar` | Small pieces                                                                                                                          |
+| Component                                             | Purpose                                                                                                                                 |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `Box`, `Text`                                         | Component wrappers around `<box>` / `<txt>`                                                                                             |
+| `Panel`                                               | Bordered box with a title; the border lights up while something inside has focus                                                        |
+| `Collapsible`                                         | A header that shows or hides its content (Enter, arrows, click)                                                                         |
+| `ScrollView`                                          | Scrollable area with a scrollbar: `height`, `grow` or `maxHeight`; keys, wheel, `follow`; scrolls focused children into view            |
+| `LogView`                                             | Log output (`height` or `grow`): renders only the visible lines, so it stays fast with thousands; follows the end until you scroll up   |
+| `Image`                                               | An image from a file, a URL, bytes or pixels; real pixels where the terminal supports it, half blocks elsewhere (see [Images](#images)) |
+| `Badge`, `Divider`, `Spacer`, `KeyHints`, `Scrollbar` | Small pieces                                                                                                                            |
 
 **Inputs**
 
@@ -241,7 +243,7 @@ render(Component, {
 }): App;
 ```
 
-`App` has `exit()`, `waitUntilExit()`, `focus(el)`, `focusNext()`, `focusPrevious()`, `focused`, `hitTest(x, y)` and `onKey(handler)`.
+`App` has `exit()`, `waitUntilExit()`, `focus(el)`, `focusNext()`, `focusPrevious()`, `focused`, `hitTest(x, y)`, `onKey(handler)`, `onResize(handler)` and `onFrame(handler)` (runs after each frame is written, for animations that should wait until their last frame is on screen).
 
 Inside components, call these during initialisation:
 
@@ -510,6 +512,89 @@ render(App);
 - The few words that mudui's components show on their own can all be replaced, so you can pass translated messages to them: `emptyText` on `Select`, `MultiSelect`, `Combobox` and `Table`; `placeholder` on `Combobox`; `title`, `placeholder` and `emptyText` on `CommandPalette`; `onText` and `offText` on `Switch`; and `title`, `confirmLabel`, `cancelLabel` and `okLabel` in the `useDialog()` options.
 - The [taskboard example](examples/taskboard) is translated into Turkish. It has a language setting that is saved with the tasks, written as one more Paraglide strategy in `src/lib/language.ts`.
 
+## Images
+
+The `Image` component shows a picture. `src` can be a file path, an `http(s)` or `file` URL, the bytes of an image file, or raw pixels:
+
+```svelte
+<script lang="ts">
+  import { Image } from "mudui";
+</script>
+
+<Image src="assets/photo.jpg" width={40} alt="A photo" />
+```
+
+- Files are read with `loadImage()`, which uses `Bun.Image`: PNG, JPEG, WebP, BMP and GIF (the first frame), plus HEIC, AVIF and TIFF on macOS and Windows (Linux has no system decoder for them). `tests/fixtures/images/` has a sample in every format to try. Images larger than `maxSize` (default 2048 pixels) are scaled down while loading. The `alt` text shows while the file loads, and stays if it can't be read (`onerror` tells you why).
+- Without `width` or `height` an image takes its own size in cells, at most the available width. With one of them, the other follows the aspect ratio. With `grow`, it fits into the free space. Unlike other elements, images don't stretch across their parent's cross axis; set `alignSelf="stretch"` if you want that.
+- `fit` is `contain` (default: as large as fits), `cover` (fills the box and cuts off the edges) or `fill` (stretched).
+- Under the hood, `Image` renders a `<bitmap src={pixels}>`, where `pixels` is `{ width, height, pixels }` with 4 bytes (RGBA) per pixel. You can draw your own pixels the same way. Pass a new object to show new pixels: scaled copies are cached by object.
+
+**How images are drawn.** Every image is first painted into the cells with half blocks (`▀`): each cell shows two pixels, one in the foreground color and one in the background. That works in any terminal with colors, and in tests, inline apps and over SSH. On top of that, terminals with a graphics protocol show real pixels:
+
+| Protocol | Terminals                                        |
+| -------- | ------------------------------------------------ |
+| kitty    | kitty, Ghostty                                   |
+| iTerm2   | iTerm2, WezTerm                                  |
+| sixel    | foot, Windows Terminal, Konsole, mlterm, Contour |
+| blocks   | everything else, and inside tmux or GNU screen   |
+
+- The protocol is picked from the environment. `MUDUI_IMAGES=kitty|sixel|iterm|blocks` overrides it, and so does `render(App, { images: "blocks" })`. `app.imageProtocol` says which one is in use.
+- The app asks the terminal for its cell size in pixels (`CSI 16 t`), so images keep their shape and sixel images get the exact size. Sixel waits for the answer and uses half blocks until then.
+- When something is drawn over an image, such as a modal or a toast, the image falls back to half blocks until it is uncovered again. `graphics={false}` keeps an image in half blocks.
+- Sixel and iTerm2 images never use the last row of the screen, because drawing there would scroll the terminal. Sixel data is not compressed, and a sixel image always has the full pixel size of its cells, so animations are much heavier there than with kitty.
+
+## 3D
+
+`mudui/three` renders [three.js](https://threejs.org) scenes in the terminal. It is optional: only install three.js if your app needs it.
+
+```sh
+bun add three
+bun add -d @types/three
+```
+
+Terminals have no WebGL, so `SoftwareRenderer` draws the scene on the CPU. The `ThreeView` component shows it, and keeps it animated:
+
+```svelte
+<script lang="ts">
+  import * as THREE from "three";
+  import { ThreeView } from "mudui/three";
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.z = 3;
+  const cube = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshStandardMaterial({ color: "orange" }),
+  );
+  scene.add(
+    cube,
+    new THREE.DirectionalLight("white", 3),
+    new THREE.AmbientLight("white", 0.5),
+  );
+</script>
+
+<ThreeView
+  {scene}
+  {camera}
+  grow={1}
+  onframe={(delta) => (cube.rotation.y += delta)}
+/>
+```
+
+- `ThreeView` fills its box (100% wide, and 16 rows tall unless you set `height` or `grow`). It renders at the pixel size of that box, at most `maxPixels` (default 256,000, about 640×400), and sets a perspective camera's `aspect` to match. `onframe(delta, time)` runs before each frame; `fps` (default 30) and `paused` control the loop.
+- The renderer follows three.js's own shading formulas. It supports meshes (also instanced), lines and points; basic, Lambert, Phong, standard, physical, toon, normal and matcap materials with `color`, `map`, `vertexColors`, `emissive`, `opacity`, `alphaTest`, `side`, `flatShading` and `wireframe`; ambient, hemisphere, directional, point and spot lights; fog; and a `Color` background. There are no shadows, environment maps, normal or roughness maps, skinning, morph targets or custom shaders.
+- three.js can't load image files outside a browser. Load them with `loadImage()` and turn them into textures with `createTexture(pixels)`.
+- `onstats` reports the frame rates, the render size and how long rendering takes, about once a second.
+
+**Rendering less, showing more.** Two options trade a little quality for speed:
+
+- `renderScale={0.5}` renders a quarter of the pixels, and `upscaler="fsr"` (the default) scales them up with a CPU port of **FSR 1**: EASU, which upscales along edges so they stay sharp, then RCAS sharpening (`sharpness`, 0 to 2, default 0.2). `upscaler="bilinear"` is faster and softer. FSR is costly on the CPU: scaling up to 640×400 takes about 28 ms, while the showcase scene renders at that full size in about 7 ms (see [Benchmarks](#benchmarks)). So it only pays off for scenes that are slower to render than that; for light scenes, use `bilinear` or render at full size.
+- `frameGeneration` renders every other frame and generates the frames in between from the motion of every pixel. The renderer records each pixel's motion; the in-between frame moves pixels halfway along it, and fills what that uncovers from the older frame. It adds half a frame of delay, and fast or sudden changes show some smearing. Generating a frame takes time too (about 18 ms at 640×400, 4 ms at 320×200), so it raises the frame rate only for scenes that take longer to render than that.
+- Both run on the CPU. The FSR 1 port follows the MIT-licensed `ffx_fsr1.h` (its license notice is in `src/lib/three/fsr.ts`). The frame generation is mudui's own.
+- `fsrUpscale`, `generateFrame` and `SoftwareRenderer` are exported too, if you want to use them without `ThreeView`.
+
+Try it all with `bun run showcase`, which shows an image next to an animated scene. Its keys switch frame generation, the render scale, the upscaler and graphics on and off. It steps through the sample images in `tests/fixtures/images` with `n` and `p`. Pass files or folders to show your own: `bun run showcase ~/photo.jpg ~/Pictures`.
+
 ## Testing
 
 `mudui/testing` renders components into a virtual terminal, through the same custom renderer, layout and painting code that runs in a real terminal:
@@ -547,8 +632,11 @@ Run tests with `bun test`.
                                                                        │
  runtime/app.ts: on change, schedule a frame (≤ fps)                   ▼
    layout.ts ─ flexbox-like layout in whole cells (grow/shrink, align, justify, absolute, scroll)
-   paint.ts ── paint into a Screen (cells: grapheme, width, fg, bg, attributes), clipping
+   paint.ts ── paint into a Screen (cells: grapheme, width, fg, bg, attributes), clipping;
+               images become half blocks (renderer/image.ts)
    screen.ts ─ diff against the previous frame → cursor moves + SGR sequences
+   graphics.ts  images nothing covers: blank their cells, then draw them with
+               kitty, sixel or iTerm2 graphics after the diff
    input.ts ── raw stdin → keys, SGR mouse, bracketed paste → DOM-like events through the tree
 ```
 
@@ -561,6 +649,7 @@ bun install
 bun run test        # library tests (renderer, layout, input, components)
 bun run check       # svelte-check
 bun run example     # run the example app
+bun run showcase    # images and 3D
 bun run bench       # benchmarks (see below)
 bun run prepack     # build dist/ and lint the package
 ```
@@ -575,6 +664,8 @@ Inside this repo, the example resolves `mudui` to `src/lib` through the `mudui-s
 - **Where frame time goes**: Svelte's update, layout, paint, diff, and the runtime's own per-frame work.
 - **Resize**: frames that follow a size change, with the size swept one cell at a time like a drag. A resize _storm_ resizes every 4 ms through the 60 fps scheduler. It reports how stale frames are, how long the screen stays blank after the clear each resize writes, and whether the final frame matches a fresh render at that size.
 - **Scheduler**: the refresh rate an app actually gets at `fps` caps of 30, 60, 120 and uncapped, while state changes every millisecond, with frame spacing and CPU use.
+- **Images**: `loadImage` on each file in `tests/fixtures/images` (formats this platform can't decode are listed as such), and a picture viewer that shows the next picture every frame, drawn with half blocks and with the sixel, kitty and iTerm2 protocols (`image/` scenarios, plus `resize/image`). Run only these with `--filter image`.
+- **3D**: each step of `ThreeView`'s pipeline on its own (the software renderer at the sizes a view uses, FSR 1 and bilinear upscaling, frame generation), and a `ThreeView` running as fast as it can in an app, with different render scales, upscalers and frame generation. Run only these with `--filter three`.
 
 Use `--quick` for shorter runs and `--filter <name>` to pick scenarios. To track regressions, save a run with `--json base.json`, then compare later runs with `--compare base.json`. Terminal emulator speed isn't measured; `bytes/frame` is the proxy for it. The scenes are in `bench/scenes`.
 
@@ -594,6 +685,10 @@ typing          80x24   0.247  0.037  0.034  0.068  2.01   27,130           38
 log/10k         120x40   1.87  0.147  0.141  0.255  2.85    6,794         2.0K
 list/1k         120x40   10.6   2.23   2.11   4.15  8.47      449         1.7K
 grid/full       200x60   5.79   4.59   4.34   9.87  19.8      218        53.6K
+image/blocks    120x40   1.17  0.837  0.788   1.49  5.02    1,195        69.1K
+image/sixel     120x40   22.8   19.7   19.3   24.4  24.4       51       645.5K
+image/kitty     120x40   1.12  0.854  0.812   2.26  2.67    1,171        91.5K
+image/iterm     120x40   2.77   1.62   1.57   3.11  3.42      615       114.7K
 
 Where frame time goes (mean ms, share of frame)
 
@@ -605,6 +700,7 @@ dashboard       0.057  15%  0.100  26%  0.105  27%  0.040  10%  0.086  22%
 log/10k         0.038  26%  0.029  20%  0.038  26%  0.039  27%  0.003   2%
 list/1k         0.017   1%   1.98  87%  0.233  10%  0.051   2%  0.000   0%
 grid/full        1.08  22%   2.87  60%  0.279   6%  0.587  12%  0.000   0%
+image/blocks    0.002   0%  0.009   1%  0.396  45%  0.473  54%  0.000   0%
 
 Resize (one size change + full render, sweeping the size like a drag; time in ms)
 
@@ -615,6 +711,50 @@ resize/dashboard  120x36–160x48  0.504  0.486  0.804  1.98    1,983         8.
 resize/log        80x28–120x40   0.132  0.096  0.288  1.41    7,602         4.7K     1.3
 resize/list       80x28–120x40    1.82   1.68   3.81  4.92      549         4.3K     1.0
 resize/grid       160x48–200x60  0.851  0.715   1.83  2.43    1,174        44.0K     1.2
+resize/image      80x28–120x40   0.779  0.779   1.45  3.32    1,284        45.0K     1.0
+
+Image decoding (loadImage from bytes in memory to RGBA pixels; time in ms)
+
+file              file size  pixels                mean    p50   p99   max  megapixels/s
+────────────────  ─────────  ───────────────────  ─────  ─────  ────  ────  ────────────
+sample.avif            4.6K  no decoder on linux
+sample.bmp           288.1K  384x256              0.949  0.876  1.68  1.84         103.6
+sample.gif            23.7K  384x256              1.000  0.945  1.64  1.96          98.3
+sample.heic            7.5K  no decoder on linux
+sample.jpg            15.5K  384x256              0.914  0.861  1.55  1.99         107.6
+sample.png            40.3K  384x256              0.968  0.899  1.55  4.06         101.5
+sample.tiff           36.5K  no decoder on linux
+sample.webp            9.4K  384x256               1.23   1.15  1.82  4.87          79.6
+transparent.png       41.6K  384x256              0.973  0.907  1.63  4.64         101.0
+transparent.webp      11.4K  384x256               1.61   1.52  2.25  4.54          61.0
+
+3D pipeline (each step on its own; time in ms)
+
+step                                      size               mean   p50   p99   max  max fps  megapixels/s
+────────────────────────────────────────  ─────────────────  ────  ────  ────  ────  ───────  ────────────
+render (half blocks)                      120x78             1.24  1.08  2.19  12.8      807           7.6
+render (scale 0.5)                        320x200            2.73  2.66  3.54  3.86      366          23.4
+render (scale 0.75)                       480x300            4.46  4.38  5.64  9.89      224          32.3
+render (full size)                        640x400            6.55  6.56  7.70  7.70      153          39.1
+FSR 1 upscale (EASU + RCAS)               320x200 → 640x400  27.8  27.8  32.4  32.4       36           9.2
+FSR 1 upscale (EASU + RCAS)               480x300 → 640x400  28.9  28.8  33.3  33.3       35           8.9
+bilinear upscale                          320x200 → 640x400  1.44  1.40  2.29  2.42      695         178.0
+frame generation (one frame between two)  320x200            4.27  4.11  5.97  6.71      234          15.0
+frame generation (one frame between two)  640x400            17.6  17.2  22.5  22.5       57          14.5
+
+3D in an app (ThreeView in a 120x40 terminal, no frame cap; the scene is drawn on the CPU)
+
+view                                      rendered at  shown at  frames/s  renders/s   render   cpu  bytes/frame
+────────────────────────────────────────  ───────────  ────────  ────────  ─────────  ───────  ────  ───────────
+half blocks                               120x78       120x78       367.0      367.0  1.11 ms   67%         9.9K
+sixel, scale 0.5 + FSR, frame generation  314x204      628x408       15.5        7.5  2.79 ms  101%       657.6K
+kitty                                     628x408      628x408      102.3      102.3  6.61 ms   93%        80.9K
+kitty, scale 0.5 + FSR                    314x204      628x408       30.3       30.3  2.76 ms  100%       126.2K
+kitty, scale 0.5 + bilinear               314x204      628x408      106.9      106.9  2.66 ms   93%        96.6K
+kitty, frame generation                   628x408      628x408       65.0       32.5  6.78 ms   96%        81.4K
+kitty, scale 0.5 + FSR, frame generation  314x204      628x408       29.5       15.0  2.74 ms   99%       127.6K
+
+frames/s: frames written to the terminal, generated ones included. renders/s: frames the renderer drew.
 
 Resize storm (resize every 4ms through the 60fps scheduler, like dragging a window)
 
@@ -641,3 +781,5 @@ fps cap  achieved fps  frame interval p50      p99      max  cpu  bytes/frame
 - Bun only for now (the compile step is a Bun plugin; the runtime itself only needs Node-compatible streams).
 - Character widths use built-in East Asian Width / emoji tables. Exotic grapheme clusters may measure differently than your terminal draws them.
 - Mouse support is click, press/release and wheel. There's no drag selection.
+- Images use half blocks inside tmux and GNU screen, and in inline apps (`fullscreen: false`). The graphics protocols are picked from environment variables, so a terminal that supports one but isn't recognised needs `MUDUI_IMAGES`.
+- 3D is drawn on the CPU. Simple scenes run smoothly at terminal sizes, but it is no match for a GPU.

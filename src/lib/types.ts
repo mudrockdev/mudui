@@ -1,6 +1,6 @@
 /**
- * Types for mudui's primitive elements (`<box>` and `<txt>`), and their
- * registration with `svelte/elements` so templates are type-checked.
+ * Types for mudui's primitive elements (`<box>`, `<txt>` and `<bitmap>`), and
+ * their registration with `svelte/elements` so templates are type-checked.
  */
 import type { Snippet } from "svelte";
 // Loads `svelte/elements` so the augmentation below works under plain `tsc` too,
@@ -15,6 +15,7 @@ import type {
   TuiEvent,
   WheelEvent,
 } from "./runtime/events.js";
+import type { ImageFit, RgbaImage } from "./renderer/image.js";
 import type { TElement } from "./renderer/nodes.js";
 
 /** A size in cells, a percentage of the parent's size, or `'auto'` */
@@ -150,7 +151,30 @@ export type TxtAttributes = CommonAttributes & {
   paddingY?: number | null;
 };
 
-export type { TElement };
+export type BitmapAttributes = CommonAttributes & {
+  /**
+   * The pixels to show. Pass a new object to show new pixels: mudui caches
+   * scaled copies by object. `loadImage()` reads image files into this form,
+   * and the `Image` component does that for you.
+   */
+  src?: RgbaImage | null;
+  /** How the image fills the element's box (default `'contain'`) */
+  fit?: ImageFit | null;
+  /**
+   * `false` always draws the image with half-block characters, even when the
+   * terminal can show real pixels (default `true`)
+   */
+  graphics?: boolean | null;
+  /** `1`, `"1 2"` or `"1 2 1 2"` (top right bottom left) */
+  padding?: number | string | null;
+  paddingX?: number | null;
+  paddingY?: number | null;
+  border?: BorderStyle | boolean | null;
+  borderColor?: ColorValue | null;
+  title?: string | null;
+};
+
+export type { TElement, ImageFit, RgbaImage };
 
 /**
  * Svelte's type checker lowercases attribute names on elements (`alignSelf`
@@ -164,6 +188,7 @@ declare module "svelte/elements" {
   export interface SvelteHTMLElements {
     box: BoxAttributes & Lowercased<BoxAttributes>;
     txt: TxtAttributes & Lowercased<TxtAttributes>;
+    bitmap: BitmapAttributes & Lowercased<BitmapAttributes>;
   }
 }
 

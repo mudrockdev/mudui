@@ -7,7 +7,7 @@
  *   bun run bench --json out.json      also write the results as JSON
  *   bun run bench --compare out.json   show the change against an earlier --json run
  *
- * Four kinds of measurements:
+ * Six kinds of measurements:
  *
  * - **frames**: one step (a state change, a keystroke, a resize) followed by a
  *   full `app.render()`, timed per frame in a virtual terminal. `max fps` is
@@ -24,6 +24,15 @@
  *   real scheduler: events arrive faster than frames, so it measures how stale
  *   frames are, how long the screen stays blank after the clear that each
  *   resize writes, and whether the last frame matches a fresh render.
+ * - **images**: `loadImage` on each sample image in `tests/fixtures/images`
+ *   (decoding to RGBA, from bytes already in memory), and frames of a picture
+ *   viewer drawn with half blocks and with each terminal graphics protocol
+ *   (the `image/` scenarios; `--filter image` runs only these).
+ * - **3D**: each step of `ThreeView`'s pipeline on its own (the software
+ *   renderer at a few sizes, FSR 1 and bilinear upscaling, frame
+ *   generation), and a `ThreeView` running in an app with no frame cap, with
+ *   different render scales, upscalers and frame generation (`three/`
+ *   names; `--filter three` runs only these).
  *
  * Everything runs against a `VirtualTerminal`, so terminal emulator speed is
  * not included: `bytes/frame` is the best proxy for that cost.
@@ -34,13 +43,20 @@
 import "../src/lib/bun/preload.ts";
 
 import { cpus } from "os";
+import { basename, join } from "path";
 import { parseArgs } from "util";
 
-const { App, VirtualTerminal, computeLayout, paintScreen } =
+const { App, VirtualTerminal, computeLayout, paintScreen, loadImage } =
   await import("../src/lib/index.ts");
 const { flushSync } = await import("svelte");
+const { SoftwareRenderer, fsrUpscale, generateFrame } =
+  await import("../src/lib/three/index.ts");
+const { resample } = await import("../src/lib/renderer/image.ts");
+const { createScene } = await import("./three-scene.ts");
 type AppT = InstanceType<typeof App>;
 type ScreenT = AppT["screen"];
+type TerminalT = InstanceType<typeof VirtualTerminal>;
+type ImageProtocolT = TerminalT["imageProtocol"];
 
 const { values: args } = parseArgs({
   args: Bun.argv.slice(2),
@@ -64,7 +80,7 @@ import type { Bench } from "./bench.ts";
 
 interface Ctx {
   app: AppT;
-  terminal: InstanceType<typeof VirtualTerminal>;
+  terminal: TerminalT;
   bench: Bench;
   i: number;
 }
@@ -83,6 +99,8 @@ interface Scenario {
   phases?: boolean;
   /** Which table the scenario is reported in */
   group?: "frames" | "resize";
+  /** Prepares the terminal before the app starts (image protocol, cell size) */
+  setup?: (terminal: TerminalT) => void;
 }
 
 /** 0, 1, …, n, n-1, …, 0, 1, … */
@@ -107,6 +125,44 @@ const resizeScenario = (
   phases: false,
   step: ({ terminal, i }) =>
     terminal.resize(...dragSize(i + 1, base.width, base.height)),
+});
+
+// ── sample images ────────────────────────────────────────────────────────────
+
+const SAMPLES = join(import.meta.dir, "../tests/fixtures/images");
+const sampleFiles = (
+  await Array.fromAsync(
+    new Bun.Glob("*.{png,jpg,webp,gif,bmp,tiff,avif,heic}").scan({
+      cwd: SAMPLES,
+    }),
+  )
+)
+  .sort()
+  .map((name) => join(SAMPLES, name));
+
+/** The samples this platform can decode, for the picture viewer scenarios */
+const pictures = (
+  await Promise.all(
+    sampleFiles.map((file) => loadImage(file).catch(() => null)),
+  )
+).filter((picture) => picture !== null);
+
+/** A typical cell size in pixels; set up front, so the app doesn't ask the terminal */
+const CELL_SIZE = { width: 10, height: 20 };
+
+const gallery = (protocol: ImageProtocolT, about: string): Scenario => ({
+  name: `image/${protocol}`,
+  about,
+  scene: "Gallery",
+  width: 120,
+  height: 40,
+  options: { images: pictures },
+  // the phase breakdown leaves out the graphics protocol output
+  phases: protocol === "blocks",
+  setup: (terminal) => {
+    terminal.imageProtocol = protocol;
+    terminal.cellSize = CELL_SIZE;
+  },
 });
 
 const scenarios: Scenario[] = [
@@ -165,11 +221,23 @@ const scenarios: Scenario[] = [
     width: 200,
     height: 60,
   },
+  gallery("blocks", "picture viewer, next picture each frame, half blocks"),
+  // sixel runs before kitty and iTerm2: after those two, its frames measure
+  // about half again slower in the same process (not in sixelImage or
+  // resample, which time the same). An app only ever uses one protocol.
+  gallery("sixel", "same, sixel (dithered to 216 colors)"),
+  gallery("kitty", "same, kitty graphics (zlib + base64 RGB)"),
+  gallery("iterm", "same, iTerm2 inline images (PNG + base64)"),
 ];
 scenarios.push(
-  ...["counter", "dashboard", "log/10k", "list/1k", "grid/full"].map((name) =>
-    resizeScenario(scenarios.find((s) => s.name === name)!),
-  ),
+  ...[
+    "counter",
+    "dashboard",
+    "log/10k",
+    "list/1k",
+    "grid/full",
+    "image/blocks",
+  ].map((name) => resizeScenario(scenarios.find((s) => s.name === name)!)),
 );
 
 // ── stats ────────────────────────────────────────────────────────────────────
@@ -213,6 +281,7 @@ async function load(scene: string) {
 async function mount(s: Scenario, options: Record<string, unknown> = {}) {
   const component = await load(s.scene);
   const terminal = new VirtualTerminal(s.width, s.height);
+  s.setup?.(terminal);
   const bench: Bench = { ...s.options };
   const app = new App(component, {
     terminal,
@@ -525,6 +594,302 @@ async function runResizeStorm(
   };
 }
 
+interface DecodeResult {
+  name: string;
+  file: string;
+  /** File size in bytes */
+  bytes: number;
+  /** Decoded size in pixels, like `384x256` */
+  size: string;
+  decode: Stats | null;
+  /** Why the file could not be decoded on this platform */
+  error?: string;
+}
+
+/** Times `loadImage` on the bytes of one file, so disk reads are left out. */
+async function runDecode(file: string): Promise<DecodeResult> {
+  const bytes = await Bun.file(file).bytes();
+  const result = {
+    name: `image/decode/${basename(file)}`,
+    file: basename(file),
+    bytes: bytes.length,
+  };
+  let size: string;
+  try {
+    const image = await loadImage(bytes);
+    size = `${image.width}x${image.height}`;
+  } catch (error) {
+    const code = (error as { cause?: { code?: string } }).cause?.code;
+    return {
+      ...result,
+      size: "",
+      decode: null,
+      error:
+        code === "ERR_IMAGE_FORMAT_UNSUPPORTED"
+          ? `no decoder on ${process.platform}`
+          : String(error),
+    };
+  }
+
+  for (
+    const end = performance.now() + WARMUP_TIME / 4;
+    performance.now() < end;
+  )
+    await loadImage(bytes);
+  const times: number[] = [];
+  const start = performance.now();
+  while (
+    times.length < MIN_SAMPLES ||
+    performance.now() - start < MIN_TIME / 3
+  ) {
+    const t0 = performance.now();
+    await loadImage(bytes);
+    times.push(performance.now() - t0);
+  }
+  return { ...result, size, decode: stats(times) };
+}
+
+// ── 3D ───────────────────────────────────────────────────────────────────────
+
+/** Times a synchronous call: a short warm-up, then at least MIN_SAMPLES calls over MIN_TIME / 3 */
+function timeCalls(call: () => void): Stats {
+  for (let end = performance.now() + WARMUP_TIME / 4; performance.now() < end;)
+    call();
+  const times: number[] = [];
+  const start = performance.now();
+  while (
+    times.length < MIN_SAMPLES ||
+    performance.now() - start < MIN_TIME / 3
+  ) {
+    const t0 = performance.now();
+    call();
+    times.push(performance.now() - t0);
+  }
+  return stats(times);
+}
+
+interface StepResult {
+  name: string;
+  step: string;
+  size: string;
+  /** Pixels each call produces */
+  pixels: number;
+  time: Stats;
+}
+
+interface PipelineStep {
+  name: string;
+  step: string;
+  size: string;
+  pixels: number;
+  /** Sets up the inputs and returns the call to time */
+  prepare: () => () => void;
+}
+
+/** A renderer with its own copy of the scene, drawing at `width`×`height` */
+function sceneRenderer(width: number, height: number) {
+  const { scene, camera, animate } = createScene();
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  const renderer = new SoftwareRenderer();
+  renderer.setSize(width, height);
+  let time = 0;
+  /** Moves the scene on by one frame at 30 fps and renders it */
+  const next = () => {
+    time += 1 / 30;
+    animate(1 / 30, time);
+    return renderer.render(scene, camera);
+  };
+  return next;
+}
+
+const renderStep = (
+  width: number,
+  height: number,
+  about: string,
+): PipelineStep => ({
+  name: `three/render/${width}x${height}`,
+  step: `render (${about})`,
+  size: `${width}x${height}`,
+  pixels: width * height,
+  prepare: () => sceneRenderer(width, height),
+});
+
+const upscaleStep = (
+  kind: "fsr" | "bilinear",
+  from: [number, number],
+  to: [number, number],
+): PipelineStep => ({
+  name: `three/${kind}/${from.join("x")}-${to.join("x")}`,
+  step: kind === "fsr" ? "FSR 1 upscale (EASU + RCAS)" : "bilinear upscale",
+  size: `${from.join("x")} → ${to.join("x")}`,
+  pixels: to[0] * to[1],
+  prepare: () => {
+    const frame = sceneRenderer(...from)();
+    const [width, height] = to;
+    if (kind === "fsr") return () => fsrUpscale(frame, width, height);
+    const crop = { x: 0, y: 0, width: frame.width, height: frame.height };
+    return () => resample(frame, crop, width, height);
+  },
+});
+
+const frameGenerationStep = (width: number, height: number): PipelineStep => ({
+  name: `three/framegen/${width}x${height}`,
+  step: "frame generation (one frame between two)",
+  size: `${width}x${height}`,
+  pixels: width * height,
+  prepare: () => {
+    // the renderer alternates between two sets of buffers, so both stay valid
+    const next = sceneRenderer(width, height);
+    const before = next();
+    const after = next();
+    return () => generateFrame(before, after);
+  },
+});
+
+// 120x78: half blocks in a 120x40 terminal. 640x400: about the most a
+// ThreeView shows by default (maxPixels 256,000) with a graphics protocol.
+const pipelineSteps: PipelineStep[] = [
+  renderStep(120, 78, "half blocks"),
+  renderStep(320, 200, "scale 0.5"),
+  renderStep(480, 300, "scale 0.75"),
+  renderStep(640, 400, "full size"),
+  upscaleStep("fsr", [320, 200], [640, 400]),
+  upscaleStep("fsr", [480, 300], [640, 400]),
+  upscaleStep("bilinear", [320, 200], [640, 400]),
+  frameGenerationStep(320, 200),
+  frameGenerationStep(640, 400),
+];
+
+function runStep(step: PipelineStep): StepResult {
+  const call = step.prepare();
+  const { prepare: _, ...result } = step;
+  return { ...result, time: timeCalls(call) };
+}
+
+interface ThreeAppSetup {
+  name: string;
+  view: string;
+  protocol: ImageProtocolT;
+  three?: Bench["three"];
+}
+
+interface ThreeAppResult {
+  name: string;
+  view: string;
+  /** Size frames are rendered at, and shown at */
+  rendered: string;
+  shown: string;
+  /** Frames the app wrote per second (generated ones included) */
+  frames: number;
+  /** Frames the renderer drew per second */
+  renders: number;
+  /** Mean time of one render, in ms */
+  renderTime: number;
+  cpu: number;
+  bytes: number;
+}
+
+const threeApps: ThreeAppSetup[] = [
+  { name: "three/app/blocks", view: "half blocks", protocol: "blocks" },
+  // sixel runs before kitty for the same reason as image/sixel above
+  {
+    name: "three/app/sixel-fsr-framegen",
+    view: "sixel, scale 0.5 + FSR, frame generation",
+    protocol: "sixel",
+    three: { renderScale: 0.5, upscaler: "fsr", frameGeneration: true },
+  },
+  { name: "three/app/kitty", view: "kitty", protocol: "kitty" },
+  {
+    name: "three/app/kitty-fsr",
+    view: "kitty, scale 0.5 + FSR",
+    protocol: "kitty",
+    three: { renderScale: 0.5, upscaler: "fsr" },
+  },
+  {
+    name: "three/app/kitty-bilinear",
+    view: "kitty, scale 0.5 + bilinear",
+    protocol: "kitty",
+    three: { renderScale: 0.5, upscaler: "bilinear" },
+  },
+  {
+    name: "three/app/kitty-framegen",
+    view: "kitty, frame generation",
+    protocol: "kitty",
+    three: { frameGeneration: true },
+  },
+  {
+    name: "three/app/kitty-fsr-framegen",
+    view: "kitty, scale 0.5 + FSR, frame generation",
+    protocol: "kitty",
+    three: { renderScale: 0.5, upscaler: "fsr", frameGeneration: true },
+  },
+];
+
+/**
+ * Runs a ThreeView as fast as it goes (its timer at 1000 fps, the app's
+ * scheduler uncapped) in a 120x40 terminal, and counts what reaches the
+ * terminal. Rendering and showing frames share one thread, like in an app.
+ */
+async function runThreeApp(setup: ThreeAppSetup): Promise<ThreeAppResult> {
+  const component = await load("Three");
+  const terminal = new VirtualTerminal(120, 40);
+  terminal.imageProtocol = setup.protocol;
+  terminal.cellSize = CELL_SIZE;
+
+  let measuring = false;
+  let frames = 0;
+  let bytes = 0;
+  let renders = 0;
+  let renderTime = 0;
+  terminal.write = (data: string) => {
+    if (!measuring || data === CLEAR) return;
+    frames++;
+    bytes += data.length;
+  };
+  const renderer = new SoftwareRenderer();
+  const render = renderer.render.bind(renderer);
+  renderer.render = (scene, camera) => {
+    const frame = render(scene, camera);
+    if (measuring) {
+      renders++;
+      renderTime += renderer.info.time;
+    }
+    return frame;
+  };
+
+  const bench: Bench = { three: { ...setup.three, renderer } };
+  const app = new App(component, {
+    terminal,
+    context: new Map([["bench", bench]]),
+    scheduler: "auto",
+    fps: Infinity,
+    handleErrors: false,
+  });
+  await Bun.sleep(WARMUP_TIME);
+  measuring = true;
+  const cpu0 = process.cpuUsage();
+  const t0 = performance.now();
+  await Bun.sleep(SCHEDULER_TIME);
+  const elapsed = performance.now() - t0;
+  const cpu = process.cpuUsage(cpu0);
+  measuring = false;
+  const shown = app.screen.images[0]?.image;
+  app.exit();
+
+  return {
+    name: setup.name,
+    view: setup.view,
+    rendered: `${renderer.width}x${renderer.height}`,
+    shown: shown ? `${shown.width}x${shown.height}` : "",
+    frames: (frames / elapsed) * 1000,
+    renders: (renders / elapsed) * 1000,
+    renderTime: renderTime / Math.max(1, renders),
+    cpu: ((cpu.user + cpu.system) / 1000 / elapsed) * 100,
+    bytes: bytes / Math.max(1, frames),
+  };
+}
+
 const progress = (text: string) => {
   if (process.stderr.isTTY)
     process.stderr.write(text ? `  ${text}…\r` : "\x1b[K");
@@ -684,6 +1049,111 @@ if (resizes.length) {
   );
 }
 
+const decoded: DecodeResult[] = [];
+for (const file of sampleFiles) {
+  if (args.filter && !`image/decode/${basename(file)}`.includes(args.filter))
+    continue;
+  progress(`decoding ${basename(file)}`);
+  decoded.push(await runDecode(file));
+  progress("");
+}
+if (decoded.length) {
+  console.log(
+    "Image decoding (loadImage from bytes in memory to RGBA pixels; time in ms)\n",
+  );
+  table(
+    [
+      "file",
+      "file size",
+      "pixels",
+      "mean",
+      "p50",
+      "p99",
+      "max",
+      "megapixels/s",
+    ],
+    decoded.map((d) => {
+      if (!d.decode) return [d.file, kb(d.bytes), d.error!, "", "", "", "", ""];
+      const [width, height] = d.size.split("x").map(Number);
+      return [
+        d.file,
+        kb(d.bytes),
+        d.size,
+        ms(d.decode.mean),
+        ms(d.decode.p50),
+        ms(d.decode.p99),
+        ms(d.decode.max),
+        ((width * height) / d.decode.mean / 1000).toFixed(1),
+      ];
+    }),
+    new Set([1, 3, 4, 5, 6, 7]),
+  );
+}
+
+const steps: StepResult[] = [];
+for (const step of pipelineSteps) {
+  if (args.filter && !step.name.includes(args.filter)) continue;
+  progress(`running ${step.name}`);
+  steps.push(runStep(step));
+  progress("");
+}
+if (steps.length) {
+  console.log("3D pipeline (each step on its own; time in ms)\n");
+  table(
+    ["step", "size", "mean", "p50", "p99", "max", "max fps", "megapixels/s"],
+    steps.map((r) => [
+      r.step,
+      r.size,
+      ms(r.time.mean),
+      ms(r.time.p50),
+      ms(r.time.p99),
+      ms(r.time.max),
+      Math.round(1000 / r.time.mean).toLocaleString("en-US"),
+      (r.pixels / r.time.mean / 1000).toFixed(1),
+    ]),
+    new Set([2, 3, 4, 5, 6, 7]),
+  );
+}
+
+const threeResults: ThreeAppResult[] = [];
+for (const setup of threeApps) {
+  if (args.filter && !setup.name.includes(args.filter)) continue;
+  progress(`running ${setup.name}`);
+  threeResults.push(await runThreeApp(setup));
+  progress("");
+}
+if (threeResults.length) {
+  console.log(
+    "3D in an app (ThreeView in a 120x40 terminal, no frame cap; the scene is drawn on the CPU)\n",
+  );
+  table(
+    [
+      "view",
+      "rendered at",
+      "shown at",
+      "frames/s",
+      "renders/s",
+      "render",
+      "cpu",
+      "bytes/frame",
+    ],
+    threeResults.map((r) => [
+      r.view,
+      r.rendered,
+      r.shown,
+      r.frames.toFixed(1),
+      r.renders.toFixed(1),
+      `${ms(r.renderTime)} ms`,
+      `${Math.round(r.cpu)}%`,
+      kb(r.bytes),
+    ]),
+    new Set([3, 4, 5, 6, 7]),
+  );
+  console.log(
+    "frames/s: frames written to the terminal, generated ones included. renders/s: frames the renderer drew.\n",
+  );
+}
+
 const storms: StormResult[] = [];
 if (!args.filter || "resize-storm".includes(args.filter)) {
   for (const name of ["dashboard", "list/1k", "grid/full"]) {
@@ -772,6 +1242,9 @@ if (args.json) {
         frames,
         scheduler,
         storms,
+        decoded,
+        steps,
+        three: threeResults,
       },
       null,
       2,

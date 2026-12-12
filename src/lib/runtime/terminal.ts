@@ -2,7 +2,9 @@
  * Terminal I/O backends: the real terminal (stdin/stdout), and an in-memory
  * one for tests and headless rendering.
  */
+import type { CellSize } from "../renderer/image.js";
 import type { ColorDepth } from "../renderer/screen.js";
+import { detectImageProtocol, type ImageProtocol } from "./graphics.js";
 
 export interface TerminalSetup {
   fullscreen: boolean;
@@ -13,6 +15,13 @@ export interface Terminal {
   readonly columns: number;
   readonly rows: number;
   readonly colorDepth: ColorDepth;
+  /** How the terminal shows images (default `"blocks"`: half-block characters) */
+  readonly imageProtocol?: ImageProtocol;
+  /**
+   * The size of a cell in pixels, when known up front. Otherwise the app
+   * asks the terminal once it shows an image with a graphics protocol.
+   */
+  readonly cellSize?: CellSize;
   write(data: string): void;
   /** Subscribes to raw input. Returns an unsubscribe function. */
   onData(listener: (data: string) => void): () => void;
@@ -96,6 +105,8 @@ export interface NodeTerminalOptions {
   stdin?: ReadStream;
   stdout?: WriteStream;
   colorDepth?: ColorDepth;
+  /** How to show images (default: guessed from the environment, see {@link detectImageProtocol}) */
+  imageProtocol?: ImageProtocol;
 }
 
 /** The real terminal, via Node-compatible streams (works in Bun and Node) */
@@ -103,6 +114,7 @@ export class NodeTerminal implements Terminal {
   readonly stdin: ReadStream;
   readonly stdout: WriteStream;
   readonly colorDepth: ColorDepth;
+  readonly imageProtocol: ImageProtocol;
   #options: TerminalSetup | null = null;
   #was_raw = false;
   #restore_on_exit = () => this.restore();
@@ -120,6 +132,11 @@ export class NodeTerminal implements Terminal {
     this.stdout = options.stdout ?? process.stdout;
     this.colorDepth =
       options.colorDepth ?? detectColorDepth(process.env, !!this.stdout.isTTY);
+    this.imageProtocol =
+      options.imageProtocol ??
+      (this.colorDepth === "none"
+        ? "blocks"
+        : detectImageProtocol(process.env, !!this.stdout.isTTY));
   }
 
   get columns(): number {
@@ -212,6 +229,10 @@ export class VirtualTerminal implements Terminal {
   columns: number;
   rows: number;
   readonly colorDepth: ColorDepth;
+  /** How images are shown (default `"blocks"`). Set before rendering to test a graphics protocol. */
+  imageProtocol: ImageProtocol = "blocks";
+  /** The cell size in pixels, if the terminal should know it from the start */
+  cellSize?: CellSize;
   output = "";
   #data = new Set<(data: string) => void>();
   #resize = new Set<() => void>();

@@ -2,15 +2,25 @@
  * A small flexbox-like layout engine working in whole terminal cells.
  *
  * `<box>` elements are flex containers (column by default), `<txt>` elements hold
- * inline, wrapping text, and loose text inside a box becomes an anonymous text
- * block. Each frame, the element tree is turned into a tree of layout nodes, which
+ * inline, wrapping text, `<bitmap>` elements show images, and loose text inside
+ * a box becomes an anonymous text block. Each frame, the element tree is turned into a tree of layout nodes, which
  * is measured, positioned and finally painted.
  */
 import type { Rect } from "./geometry.js";
+import {
+  DEFAULT_CELL_SIZE,
+  isRgbaImage,
+  naturalCells,
+  rowsPerColumn,
+  type CellSize,
+  type ImageFit,
+  type RgbaImage,
+} from "./image.js";
 import { TElement, TText } from "./nodes.js";
 import {
   computeStyle,
   mergeTextStyle,
+  normalizedAttributes,
   resolve,
   type ComputedStyle,
   type Dimension,
@@ -47,7 +57,24 @@ export interface LayoutNode {
   inFlow: LayoutNode[] | null;
   /** For text nodes: the runs split into glyphs, with cached line layouts */
   prepared: PreparedText | null;
+  /** For `<bitmap>` elements: the image and how to show it */
+  bitmap: Bitmap | null;
 }
+
+/** What a `<bitmap>` element shows */
+export interface Bitmap {
+  /** `null` while there is no (valid) `src` */
+  image: RgbaImage | null;
+  fit: ImageFit;
+  /** `false` keeps the image in half blocks, even when the terminal has a graphics protocol */
+  graphics: boolean;
+}
+
+/**
+ * The pixel size of a cell during the current layout pass. Image sizes depend
+ * on it, and layout runs synchronously, so a module variable is enough.
+ */
+let cell_size: CellSize = DEFAULT_CELL_SIZE;
 
 export function isTextElement(element: TElement): boolean {
   const name = element.name;
@@ -94,6 +121,19 @@ function node(
     chrome: style.insets,
     inFlow: null,
     prepared: null,
+    bitmap: null,
+  };
+}
+
+function bitmap_of(element: TElement): Bitmap {
+  const attrs = normalizedAttributes(element);
+  const src = attrs.get("src");
+  const fit = attrs.get("fit");
+  const graphics = attrs.get("graphics");
+  return {
+    image: isRgbaImage(src) ? src : null,
+    fit: fit === "cover" || fit === "fill" ? fit : "contain",
+    graphics: graphics !== false && graphics !== "false",
   };
 }
 
@@ -130,6 +170,15 @@ export function build(
   if (style.hidden) {
     clear_layout(element);
     return null;
+  }
+
+  if (element.name === "bitmap") {
+    const n = node(element, style, mergeTextStyle(inherited, style.text));
+    n.bitmap = bitmap_of(element);
+    // a bitmap has no content of its own besides the image
+    for (let child = element.first; child; child = child.next)
+      if (child instanceof TElement) clear_layout(child);
+    return n;
   }
 
   if (isTextElement(element)) {
@@ -229,7 +278,15 @@ export function measure(
 
   let result: { width: number; height: number };
 
-  if (n.text) {
+  if (n.bitmap) {
+    result = measure_bitmap(
+      n,
+      n.bitmap.image,
+      available,
+      fixed_width,
+      fixed_height,
+    );
+  } else if (n.text) {
     const outer = fixed_width ?? available;
     const inner = Math.max(0, outer - cx);
     const prepared = n.prepared ?? new PreparedText(n.runs);
@@ -283,8 +340,57 @@ export function measure(
 }
 
 /**
+ * The size of a `<bitmap>`: a fixed width or height, with the other side
+ * following the image's aspect ratio, or else the image's own size in cells,
+ * at most as wide as the available space.
+ */
+function measure_bitmap(
+  n: LayoutNode,
+  image: RgbaImage | null,
+  available: number,
+  fixed_width: number | undefined,
+  fixed_height: number | undefined,
+): { width: number; height: number } {
+  const s = n.style;
+  const c = n.chrome;
+  const cx = c.left + c.right;
+  const cy = c.top + c.bottom;
+  const finish = (width: number, height: number) => ({
+    width: clamp(width, s.minWidth, s.maxWidth, available),
+    height: clamp(height, s.minHeight, s.maxHeight, 0),
+  });
+
+  if (!image) return finish(fixed_width ?? cx, fixed_height ?? cy);
+  if (fixed_width !== undefined && fixed_height !== undefined)
+    return finish(fixed_width, fixed_height);
+
+  const ratio = rowsPerColumn(image, cell_size);
+  if (fixed_width !== undefined) {
+    const inner = Math.max(0, fixed_width - cx);
+    return finish(fixed_width, Math.round(inner * ratio) + cy);
+  }
+  if (fixed_height !== undefined) {
+    const inner = Math.max(0, fixed_height - cy);
+    return finish(
+      Math.min(Math.round(inner / ratio) + cx, available),
+      fixed_height,
+    );
+  }
+
+  let width = Math.min(naturalCells(image, cell_size).width + cx, available);
+  // a maximum height also limits the width, so the image keeps its shape
+  const max_height = resolve(s.maxHeight, 0);
+  if (max_height !== undefined && s.maxHeight && !s.maxHeight.percent) {
+    const widest = Math.round(Math.max(0, max_height - cy) / ratio) + cx;
+    width = Math.min(width, widest);
+  }
+  return finish(width, Math.round(Math.max(0, width - cx) * ratio) + cy);
+}
+
+/**
  * The starting size of a scroll container that grows along its parent's main
- * axis and scrolls on that axis: just its padding and border. Its content is
+ * axis and scrolls on that axis (or of a growing `<bitmap>`): just its padding
+ * and border. Its content is
  * scrolled, so it takes its size from the free space; if it started from its
  * content size it could never be smaller than its content, and never scroll.
  * `undefined` for other items (and ones with an explicit size).
@@ -292,7 +398,13 @@ export function measure(
 function viewport_basis(item: LayoutNode, column: boolean): number | undefined {
   const s = item.style;
   if (s.grow <= 0) return undefined;
-  if (column ? !s.scrollsY || s.height : !s.scrollsX || s.width)
+  // a growing image fits into the free space too, instead of pushing for its own size
+  const fits = item.bitmap !== null;
+  if (
+    column
+      ? !(s.scrollsY || fits) || s.height
+      : !(s.scrollsX || fits) || s.width
+  )
     return undefined;
   const c = item.chrome;
   return column ? c.top + c.bottom : c.left + c.right;
@@ -490,6 +602,21 @@ function fill_lines(n: LayoutNode) {
   }
 }
 
+/**
+ * How an item is aligned on its parent's cross axis. Images keep their own
+ * size instead of stretching (stretching would only add empty space around
+ * them), unless they ask for it with `alignSelf`.
+ */
+function cross_align(
+  item: LayoutNode,
+  parent: ComputedStyle,
+): ComputedStyle["align"] {
+  const own = item.style.alignSelf;
+  if (own) return own;
+  if (item.bitmap && parent.align === "stretch") return "start";
+  return parent.align;
+}
+
 /** Positions `n` at `rect` and lays out its descendants */
 export function layout(n: LayoutNode, rect: Rect): void {
   n.rect = rect;
@@ -500,6 +627,12 @@ export function layout(n: LayoutNode, rect: Rect): void {
     width: Math.max(0, rect.width - c.left - c.right),
     height: Math.max(0, rect.height - c.top - c.bottom),
   };
+
+  if (n.bitmap) {
+    n.contentWidth = n.inner.width;
+    n.contentHeight = n.inner.height;
+    return;
+  }
 
   if (n.text) {
     n.prepared ??= new PreparedText(n.runs);
@@ -530,7 +663,7 @@ export function layout(n: LayoutNode, rect: Rect): void {
       margins += margin_y(item);
       const avail = Math.max(0, inner.width - margin_x(item));
       const fixed = resolve(st.width, inner.width);
-      const align = st.alignSelf ?? s.align;
+      const align = cross_align(item, s);
       widths[i] =
         fixed !== undefined
           ? clamp(fixed, st.minWidth, st.maxWidth, inner.width)
@@ -566,7 +699,7 @@ export function layout(n: LayoutNode, rect: Rect): void {
       const item = items[i];
       const margin = item.style.margin;
       const mt = margin[0];
-      const align = item.style.alignSelf ?? s.align;
+      const align = cross_align(item, s);
       const free = inner.width - margin_x(item) - widths[i];
       const x = inner.x + margin[3] + align_offset(align, free) - scroll_x;
       const top = Math.round(y + mt);
@@ -598,7 +731,7 @@ export function layout(n: LayoutNode, rect: Rect): void {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const [mt, mr, , ml] = item.style.margin;
-      const align = item.style.alignSelf ?? s.align;
+      const align = cross_align(item, s);
       const avail = Math.max(0, inner.height - margin_y(item));
       const fixed = resolve(item.style.height, inner.height);
       let height: number;
@@ -672,12 +805,17 @@ export function layout(n: LayoutNode, rect: Rect): void {
   }
 }
 
-/** Builds, measures and lays out the tree under `root` */
+/**
+ * Builds, measures and lays out the tree under `root`. `cellSize` is the size
+ * of a cell in pixels, which images use to keep their aspect ratio.
+ */
 export function computeLayout(
   root: TElement,
   width: number,
   height: number | undefined,
+  cellSize: CellSize = DEFAULT_CELL_SIZE,
 ): LayoutNode | null {
+  cell_size = cellSize;
   const tree = build(root);
   if (!tree) return null;
   const h = height ?? measure(tree, width).height;

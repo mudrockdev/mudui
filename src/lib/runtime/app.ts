@@ -5,6 +5,7 @@
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
 import { contains } from "../renderer/geometry.js";
+import { DEFAULT_CELL_SIZE, type CellSize } from "../renderer/image.js";
 import { computeLayout } from "../renderer/layout.js";
 import { collectElements, TElement, TRoot } from "../renderer/nodes.js";
 import { paintScreen } from "../renderer/paint.js";
@@ -21,7 +22,13 @@ import {
   WheelEvent,
   dispatchEvent,
 } from "./events.js";
-import { InputParser, type InputEvent, type KeyInput } from "./input.js";
+import { GraphicsLayer, type ImageProtocol } from "./graphics.js";
+import {
+  InputParser,
+  type CellSizeReport,
+  type InputEvent,
+  type KeyInput,
+} from "./input.js";
 import { NodeTerminal, type Terminal } from "./terminal.js";
 
 export interface RenderOptions<
@@ -44,6 +51,12 @@ export interface RenderOptions<
   scheduler?: "auto" | "manual";
   /** Restore the terminal and exit on uncaught errors (default: `true` for the real terminal) */
   handleErrors?: boolean;
+  /**
+   * How to show images. `auto` (the default) uses what the terminal supports
+   * (see `detectImageProtocol`); `blocks` always uses half-block characters.
+   * Inline apps (`fullscreen: false`) always use half blocks.
+   */
+  images?: ImageProtocol | "auto";
 }
 
 type KeyHandler = (event: KeyEvent) => void;
@@ -86,6 +99,7 @@ export class App {
   #cleanup: Array<() => void> = [];
   #key_handlers = new Set<KeyHandler>();
   #resize_handlers = new Set<() => void>();
+  #frame_handlers = new Set<() => void>();
 
   #dirty = true;
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -94,6 +108,12 @@ export class App {
   #previous: Screen | null = null;
   #inline_frame = "";
   #inline_height = 0;
+  /** Draws images with real pixels, when the terminal has a graphics protocol */
+  #graphics: GraphicsLayer | null = null;
+  /** The cell size the terminal reported (or was created with) */
+  #cell_size: CellSize | null = null;
+  /** Whether the terminal was asked for its cell size since the last resize */
+  #asked_cell_size = false;
 
   #autofocused = new WeakSet<TElement>();
   #trap: TElement | null = null;
@@ -117,6 +137,15 @@ export class App {
     this.fullscreen = options.fullscreen ?? true;
     this.mouse = options.mouse ?? this.fullscreen;
     this.size = new TerminalSize(this);
+    this.#cell_size = this.terminal.cellSize ?? null;
+    // a terminal that knows its cell size up front isn't asked
+    this.#asked_cell_size = this.#cell_size !== null;
+    const images =
+      options.images === undefined || options.images === "auto"
+        ? (this.terminal.imageProtocol ?? "blocks")
+        : options.images;
+    if (this.fullscreen && images !== "blocks")
+      this.#graphics = new GraphicsLayer(images, this.#cell_size);
 
     this.#exit_promise = new Promise((resolve, reject) => {
       this.#resolve_exit = resolve;
@@ -202,6 +231,7 @@ export class App {
       this.#rendering = false;
       this.#last_frame = performance.now();
     }
+    for (const handler of this.#frame_handlers) handler();
   }
 
   #schedule() {
@@ -220,21 +250,45 @@ export class App {
     }, wait);
   }
 
+  /** How images are shown: the terminal's graphics protocol, or `blocks` (half-block characters) */
+  get imageProtocol(): ImageProtocol {
+    return this.#graphics?.protocol ?? "blocks";
+  }
+
+  /**
+   * The size of a terminal cell in pixels. Until the terminal reports it
+   * (only terminals with a graphics protocol are asked), this is a guess of
+   * 10×20.
+   */
+  get cellSize(): CellSize {
+    return this.#cell_size ?? DEFAULT_CELL_SIZE;
+  }
+
   #frame() {
     const { columns, rows } = this.terminal;
+    const cell = this.cellSize;
     const tree = computeLayout(
       this.root,
       columns,
       this.fullscreen ? rows : undefined,
+      cell,
     );
     const height = this.fullscreen
       ? rows
       : Math.min(rows, tree?.rect.height ?? 0);
-    const screen = paintScreen(tree, columns, height);
+    const screen = paintScreen(tree, columns, height, cell);
     const depth = this.terminal.colorDepth;
 
     if (this.fullscreen) {
-      const out = screen.diff(this.#previous, depth);
+      const graphics = this.#graphics;
+      if (graphics && screen.images.length > 0 && !this.#asked_cell_size) {
+        // CSI 16 t: the terminal replies with its cell size in pixels
+        this.#asked_cell_size = true;
+        this.terminal.write("\x1b[16t");
+      }
+      graphics?.prepare(screen, this.#previous);
+      let out = screen.diff(this.#previous, depth);
+      if (graphics) out += graphics.draw(screen, this.#previous);
       if (out) this.terminal.write(out);
     } else {
       const lines: string[] = [];
@@ -445,6 +499,17 @@ export class App {
     return () => this.#resize_handlers.delete(handler);
   }
 
+  /**
+   * Registers a handler that runs after each `render()`, once the frame is
+   * written to the terminal. Animations can use it to wait until their last
+   * frame is on screen before making the next one. Returns a function that
+   * removes the handler.
+   */
+  onFrame(handler: () => void): () => void {
+    this.#frame_handlers.add(handler);
+    return () => this.#frame_handlers.delete(handler);
+  }
+
   #on_data(data: string) {
     if (this.#exited) return;
     try {
@@ -456,6 +521,11 @@ export class App {
 
   #on_resize() {
     this.#previous = null;
+    if (this.#graphics) {
+      this.terminal.write(this.#graphics.clear());
+      // a new font size also resizes the window: ask for the cell size again
+      if (!this.terminal.cellSize) this.#asked_cell_size = false;
+    }
     if (this.fullscreen) this.terminal.write("\x1b[2J");
     for (const handler of [...this.#resize_handlers]) handler();
     this.#dirty = true;
@@ -464,6 +534,7 @@ export class App {
 
   /** Routes a parsed input event into the tree */
   dispatchInput(input: InputEvent): void {
+    if (input.kind === "cellsize") return this.#on_cell_size(input);
     if (input.kind === "key") return this.#key(input);
 
     if (input.kind === "paste") {
@@ -499,6 +570,23 @@ export class App {
     } else {
       dispatchEvent(target, new MouseEvent("mousemove", input));
     }
+  }
+
+  #on_cell_size(report: CellSizeReport) {
+    const old = this.#cell_size;
+    if (old && old.width === report.width && old.height === report.height)
+      return;
+    this.#cell_size = { width: report.width, height: report.height };
+    if (this.#graphics) {
+      this.#graphics.cellSize = this.#cell_size;
+      // images were sent at the old size: draw everything again
+      this.terminal.write(this.#graphics.clear());
+      this.#previous = null;
+    }
+    // image sizes depend on the cell size, like they depend on the terminal size
+    for (const handler of [...this.#resize_handlers]) handler();
+    this.#dirty = true;
+    this.#schedule();
   }
 
   #key(input: KeyInput) {
@@ -569,6 +657,7 @@ export class App {
     this.root.onchange = null;
 
     try {
+      if (this.#graphics) this.terminal.write(this.#graphics.clear());
       if (!this.fullscreen && this.#inline_height > 0)
         this.terminal.write("\n");
       this.terminal.restore();

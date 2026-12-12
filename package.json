@@ -16,7 +16,11 @@
     "terminal",
     "tui",
     "cli",
-    "custom-renderer"
+    "custom-renderer",
+    "images",
+    "sixel",
+    "kitty",
+    "three"
   ],
   "files": [
     "dist",
@@ -80,6 +84,12 @@
       "svelte": "./dist/i18n/index.js",
       "default": "./dist/i18n/index.js"
     },
+    "./three": {
+      "mudui-source": "./src/lib/three/index.ts",
+      "types": "./dist/three/index.d.ts",
+      "svelte": "./dist/three/index.js",
+      "default": "./dist/three/index.js"
+    },
     "./plugin": {
       "mudui-source": "./src/lib/bun/plugin.ts",
       "types": "./dist/bun/plugin.d.ts",
@@ -102,6 +112,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "check:ts": "svelte-kit sync && node_modules/@typescript/native/bin/tsc --noEmit -p .",
     "example": "bun run --cwd examples/taskboard start",
+    "showcase": "bun --preload ./src/lib/bun/preload.ts --conditions=mudui-source examples/showcase/src/main.ts",
     "bench": "bun bench/run.ts",
     "format": "bun fmt --write .",
     "docs": "svelte-kit sync && svelte-package && bun --bun x typedoc --options docs/typedoc.json"
@@ -114,20 +125,26 @@
     "@sveltejs/package": "^3.0.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/bun": "latest",
+    "@types/three": "^0.187.0",
     "@typescript/native": "npm:typescript@^7.1.1-rc",
     "publint": "^0.3.25",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
+    "three": "^0.187.0",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "vite": "^8.4.1"
   },
   "peerDependencies": {
     "svelte": "^5.60.0",
-    "@inlang/paraglide-js": "^3.0.0"
+    "@inlang/paraglide-js": "^3.0.0",
+    "three": ">=0.160.0"
   },
   "peerDependenciesMeta": {
     "@inlang/paraglide-js": {
+      "optional": true
+    },
+    "three": {
       "optional": true
     }
   },

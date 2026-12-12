@@ -2,6 +2,8 @@
  * A grid of terminal cells, and the ANSI output needed to display it.
  */
 import type { Rect } from "./geometry.js";
+import type { Crop, RgbaImage } from "./image.js";
+import type { TElement } from "./nodes.js";
 import {
   DEFAULT_COLOR,
   TRUECOLOR,
@@ -92,6 +94,25 @@ export function sgr(
   return `\x1b[${codes.join(";")}m`;
 }
 
+/** An image painted on a screen, recorded so a graphics protocol can show it with real pixels */
+export interface ImagePlacement {
+  /** The `<bitmap>` element, or `null` when painted without an element */
+  element: TElement | null;
+  image: RgbaImage;
+  /** Where the image is drawn, in cells. It can reach past the visible area. */
+  rect: Rect;
+  /** The part of the image that is drawn into `rect`, in image pixels */
+  crop: Crop;
+  /** The visible part of `rect` */
+  visible: Rect;
+  /** The background color under each visible cell, row by row, before the image was painted */
+  under: Int32Array;
+  /** `false` when the element asked for half blocks only (`graphics={false}`) */
+  graphics: boolean;
+  /** The stamp in `Screen.owner` of the cells this image painted */
+  stamp: number;
+}
+
 export class Screen {
   readonly width: number;
   readonly height: number;
@@ -101,6 +122,14 @@ export class Screen {
   readonly fg: Int32Array;
   readonly bg: Int32Array;
   readonly attrs: Uint8Array;
+  /** Images painted on this screen, in paint order */
+  readonly images: ImagePlacement[] = [];
+  /**
+   * For each cell, the `stamp` of the image that painted it last, or 0. Only
+   * created once an image is painted. Anything painted later resets it to 0,
+   * which is how the graphics layer notices that an image is covered.
+   */
+  owner: Int32Array | null = null;
 
   constructor(width: number, height: number) {
     this.width = Math.max(0, width);
@@ -153,6 +182,10 @@ export class Screen {
     if (width === 2) this.#clear_wide(x + 1, y);
 
     const i = y * this.width + x;
+    if (this.owner) {
+      this.owner[i] = 0;
+      if (width === 2) this.owner[i + 1] = 0;
+    }
     this.chars[i] = grapheme;
     this.widths[i] = width;
     if (style.fg !== undefined) this.fg[i] = style.fg;
@@ -185,7 +218,33 @@ export class Screen {
         this.fg[i] = DEFAULT_COLOR;
         this.attrs[i] = 0;
       }
+      if (this.owner)
+        this.owner.fill(0, y * this.width + x0, y * this.width + x1);
     }
+  }
+
+  /**
+   * Writes one plain (attribute-less, single-width) character with the given
+   * colors, and marks the cell as painted by image `stamp`. The caller makes
+   * sure (x, y) is on screen and inside its clip.
+   */
+  paintCell(
+    x: number,
+    y: number,
+    char: string,
+    fg: Color,
+    bg: Color,
+    stamp: number,
+  ): void {
+    this.#clear_wide(x, y);
+    const i = y * this.width + x;
+    this.chars[i] = char;
+    this.widths[i] = 1;
+    this.fg[i] = fg;
+    this.bg[i] = bg;
+    this.attrs[i] = 0;
+    this.owner ??= new Int32Array(this.width * this.height);
+    this.owner[i] = stamp;
   }
 
   /** The plain text of a row, without styles */
