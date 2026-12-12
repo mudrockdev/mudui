@@ -41,6 +41,7 @@ Repository layout:
   - `cli/`: dependency-free command line parsing (`mudui/cli`)
   - `build/`: builds apps into executables or an npm file, with any Bun version (`mudui/build`)
   - `update/`: update checks and self-updates for apps (`mudui/update`)
+  - `tray/`: system tray icons (`mudui/tray`): a D-Bus client on Linux, `bun:ffi` on Windows and macOS
   - `bin/`: the `mudui` command (`mudui build`)
   - `internal/`: helpers shared by `build/` and `update/` (downloads, checksums, archives); not exported
   - `bun/`: the Bun plugin and preload (`mudui/plugin`, `mudui/preload`)

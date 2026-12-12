@@ -68,6 +68,12 @@
       "types": "./dist/update/index.d.ts",
       "default": "./dist/update/index.js"
     },
+    "./tray": {
+      "mudui-source": "./src/lib/tray/index.ts",
+      "types": "./dist/tray/index.d.ts",
+      "svelte": "./dist/tray/index.js",
+      "default": "./dist/tray/index.js"
+    },
     "./plugin": {
       "mudui-source": "./src/lib/bun/plugin.ts",
       "types": "./dist/bun/plugin.d.ts",
