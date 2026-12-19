@@ -50,6 +50,9 @@ describe("create-mudui", () => {
     expect(manifest.engines.bun).toStartWith(">=");
     expect(manifest.scripts.start).toBe("bun src/main.ts");
     expect(manifest.scripts.test).toBe("bun test");
+    expect(manifest.scripts["test:aot"]).toBe(
+      "bun test --aot --aot-allow-code-from-disk",
+    );
     expect(manifest.scripts.check).toBe("bun check");
     expect(manifest.scripts.lint).toBe("bun lint");
     expect(manifest.scripts.format).toBe("bun fmt");
@@ -58,9 +61,7 @@ describe("create-mudui", () => {
     expect(manifest.scripts["build:linux"]).toBe("mudui build linux");
     expect(manifest.scripts["build:darwin"]).toBe("mudui build darwin");
     expect(manifest.scripts["build:npm"]).toBe("mudui build npm");
-    expect(manifest.scripts["build:aot"]).toBe(
-      "mudui build --aot --bun canary",
-    );
+    expect(manifest.scripts["build:aot"]).toBe("mudui build --aot --trim");
     expect(manifest.scripts.prepublishOnly).toBe(
       "bun run test && bun run build:npm",
     );

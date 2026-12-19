@@ -309,7 +309,7 @@ export function createUpdater(options: UpdaterOptions): Updater {
 
     const format = archiveFormat(fileName);
     const executable = format
-      ? await extractFile(bytes, format, archivePicker(release, context))
+      ? await extractFile(bytes, archivePicker(release, context))
       : bytes;
     await replaceExecutable(executablePath, executable);
 

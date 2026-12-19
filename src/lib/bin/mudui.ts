@@ -6,7 +6,7 @@
  * mudui build                        # an executable for this machine
  * mudui build linux darwin windows   # executables for other platforms
  * mudui build npm                    # dist/<name>.js, for publishing to npm
- * mudui build --aot --bun canary     # compiled ahead of time, with Bun canary
+ * mudui build --aot                  # compiled ahead of time
  * ```
  *
  * @module
@@ -57,7 +57,7 @@ program
   )
   .option(
     "--aot",
-    "compile ahead of time; only for this machine, and needs Bun canary (experimental)",
+    "compile ahead of time; only for this machine (experimental)",
   )
   .option(
     "--trim",
@@ -77,8 +77,8 @@ program
       "Examples:",
       "  mudui build                      an executable for this machine",
       "  mudui build linux windows npm    several targets",
-      "  mudui build --aot --bun canary   ahead of time, with the newest Bun canary",
-      "  mudui build --bun '#12345'       with the Bun build of pull request #12345",
+      "  mudui build --aot                ahead of time, for this machine",
+      "  mudui build --bun 1.5.0          with Bun 1.5.0, downloaded once",
       "",
       "For more control, call build() from mudui/build in a script instead.",
     ].join("\n"),

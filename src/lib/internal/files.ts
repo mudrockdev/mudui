@@ -2,8 +2,7 @@
  * File helpers shared by `mudui/build` and `mudui/update`: the cache
  * directory, downloads, checksums and pulling one file out of an archive.
  */
-import { mkdir, mkdtemp, rm } from "fs/promises";
-import { homedir, tmpdir } from "os";
+import { homedir } from "os";
 import { join } from "path";
 
 /**
@@ -157,26 +156,16 @@ export function archiveFormat(fileName: string): ArchiveFormat | undefined {
 }
 
 /**
- * Takes one file out of an archive with `Bun.Archive`. `pick` chooses it by its
+ * Takes one file out of a zip, tar or tar.gz archive with `Bun.Archive`,
+ * which tells the formats apart by itself. `pick` chooses the file by its
  * path inside the archive (with `/` separators). Throws, listing the files,
  * when `pick` matches none of them or more than one.
- *
- * `Bun.Archive` reads zip files from Bun 1.4.6. Older versions only read tar,
- * so for them zip files are unpacked with the system's `unzip` or `tar`
- * (Windows 10 and macOS come with a `tar` that reads zip files).
  */
 export async function extractFile(
   archive: Uint8Array,
-  format: ArchiveFormat,
   pick: (path: string) => boolean,
 ): Promise<Uint8Array> {
-  let files: Map<string, Blob>;
-  try {
-    files = await new Bun.Archive(archive).files();
-  } catch (error) {
-    if (format !== "zip") throw error;
-    files = await unzipWithSystemTool(archive);
-  }
+  const files = await new Bun.Archive(archive).files();
 
   const matches = [...files].filter(([path]) => pick(path));
   if (matches.length === 0) {
@@ -190,49 +179,4 @@ export async function extractFile(
     );
   }
   return await matches[0]![1].bytes();
-}
-
-/** Unpacks a zip file with `unzip` or `tar`, for Bun versions whose `Bun.Archive` can't */
-async function unzipWithSystemTool(
-  archive: Uint8Array,
-): Promise<Map<string, Blob>> {
-  const directory = await mkdtemp(join(tmpdir(), "mudui-unzip-"));
-  try {
-    const zip = join(directory, "archive.zip");
-    const out = join(directory, "files");
-    await Bun.write(zip, archive);
-    await mkdir(out);
-
-    const command = Bun.which("unzip")
-      ? ["unzip", "-q", zip, "-d", out]
-      : Bun.which("tar")
-        ? ["tar", "-xf", zip, "-C", out]
-        : undefined;
-    if (!command) {
-      throw new Error(
-        "This version of Bun can't read zip files, and neither unzip nor tar is installed. " +
-          "Update Bun with `bun upgrade`, or install unzip.",
-      );
-    }
-    const child = Bun.spawn(command, { stdout: "ignore", stderr: "pipe" });
-    const [errors, code] = await Promise.all([
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (code !== 0) {
-      throw new Error(
-        `${command[0]} couldn't unpack the zip file: ${errors.trim()}`,
-      );
-    }
-
-    // Read everything now: the temporary directory is deleted below
-    const files = new Map<string, Blob>();
-    for (const path of new Bun.Glob("**/*").scanSync({ cwd: out, dot: true })) {
-      const bytes = await Bun.file(join(out, path)).bytes();
-      files.set(path.replaceAll("\\", "/"), new Blob([bytes]));
-    }
-    return files;
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 }

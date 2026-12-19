@@ -12,7 +12,15 @@
   "scripts": {
     "i18n": "bunx --bun paraglide-js compile --silent",
     "start": "bun run i18n && bun --conditions=mudui-source src/main.ts",
-    "test": "bun run i18n && bun --conditions=mudui-source test"
+    "test": "bun run i18n && bun --conditions=mudui-source test",
+    "test:aot": "bun run i18n && bun --conditions=mudui-source test --aot --aot-allow-code-from-disk",
+    "mudui": "bun run --cwd ../.. prepack && bun ../../dist/bin/mudui.js",
+    "build": "bun run i18n && bun run mudui build",
+    "build:linux": "bun run i18n && bun run mudui build linux",
+    "build:windows": "bun run i18n && bun run mudui build windows",
+    "build:darwin": "bun run i18n && bun run mudui build darwin",
+    "build:npm": "bun run i18n && bun run mudui build npm",
+    "build:aot": "bun run i18n && bun run mudui build --aot --trim"
   },
   "dependencies": {
     "mudui": "workspace:*"

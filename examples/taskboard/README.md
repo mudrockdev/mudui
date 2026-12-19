@@ -20,6 +20,17 @@ bun start --help             # all the options
 bun test
 ```
 
+To test `mudui build` with this repository's mudui, the build scripts rebuild the library's `dist/` first and then build mudtasks into `dist/` here:
+
+```sh
+bun run build                # an executable for this machine
+bun run build:aot            # the same, compiled ahead of time and trimmed
+bun run test:aot             # the tests, compiled ahead of time
+bun run build:linux          # also build:windows and build:darwin
+bun run build:npm            # dist/mudtasks.js, for npm
+bun run mudui build --help   # the mudui command itself, with any options
+```
+
 For trying things out, the options open a page, list or task right away:
 
 ```sh

@@ -41,6 +41,7 @@
   },
   "externalSymbolLinkMappings": {
     "bun-types": {
+      "\"bun\".TrimOptions": "https://bun.com/docs/compiler/size",
       "\"bun\".unsafe.setJITPolicy": "https://bun.com/docs/compiler/executables#jit-policy"
     }
   }

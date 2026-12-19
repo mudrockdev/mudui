@@ -169,6 +169,7 @@ export async function create({
       dev: compiled("bun --watch src/main.ts"),
       start: compiled("bun src/main.ts"),
       test: compiled("bun test"),
+      "test:aot": compiled("bun test --aot --aot-allow-code-from-disk"),
       check: "bun check",
       lint: "bun lint",
       format: "bun fmt",
@@ -178,7 +179,7 @@ export async function create({
       "build:windows": compiled("mudui build windows"),
       "build:darwin": compiled("mudui build darwin"),
       "build:npm": compiled("mudui build npm"),
-      "build:aot": compiled("mudui build --aot --bun canary"),
+      "build:aot": compiled("mudui build --aot --trim"),
       prepublishOnly: "bun run test && bun run build:npm",
     },
     // everything is bundled into the builds, so nothing is needed at runtime

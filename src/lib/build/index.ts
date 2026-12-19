@@ -5,7 +5,7 @@
  * ```sh
  * mudui build                     # an executable for this machine
  * mudui build linux windows npm   # several targets
- * mudui build --aot --bun canary  # compiled ahead of time, with Bun canary
+ * mudui build --aot               # compiled ahead of time
  * ```
  *
  * ```ts
@@ -22,7 +22,7 @@
  * @module mudui/build
  */
 import type { BunPlugin } from "bun";
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { mkdir } from "fs/promises";
 import { basename, join, relative, resolve } from "path";
 import { mudui } from "../bun/plugin.js";
@@ -67,18 +67,8 @@ export {
   type Platform,
 } from "./targets.js";
 
-/**
- * Options of `Bun.build({ compile })`, including the ahead-of-time compiler's,
- * which are newer than the published Bun types.
- */
+/** Options of `Bun.build({ compile })` */
 export interface CompileOptions extends Bun.CompileBuildOptions {
-  /**
-   * Compile the code to machine code at build time, instead of bundling it
-   * for Bun's JavaScript engine. Experimental, and only in Bun canary builds so far.
-   */
-  aot?: boolean;
-  /** Leave the parts of Bun that the code never uses out of the executable */
-  trim?: boolean;
   /** Any other option that Bun knows */
   [option: string]: unknown;
 }
@@ -106,7 +96,7 @@ export interface BuildOptions {
    * Compile executables ahead of time: the code becomes machine code at build
    * time, so the app starts faster and the file is smaller. Experimental:
    *
-   * - It needs a Bun that has the compiler. So far that's only canary, so pair it with `bun: "canary"`.
+   * - It needs Bun 1.5.0 or newer.
    * - It only builds for the machine it runs on. Build other platforms on those platforms.
    * - Type errors in the app's TypeScript stop the build.
    *
@@ -116,14 +106,13 @@ export interface BuildOptions {
   /**
    * Leave the parts of Bun the app never uses out of executables, which makes
    * them much smaller. The executable can then no longer act as `bun`
-   * (`BUN_BE_BUN=1`). Needs a Bun that supports it, such as canary. Default `false`.
+   * (`BUN_BE_BUN=1`). Needs Bun 1.5.0 or newer. Default `false`.
    */
   trim?: boolean;
   /**
-   * The Bun that builds the app: `current` (default), `latest`, `canary`, a
-   * release such as `1.4.5`, a pull request such as `#12345`, a commit such as
-   * `3f9a1c2`, or the path of a Bun executable. Other versions are downloaded
-   * once and kept in a cache. See {@link parseBunVersion}.
+   * The Bun that builds the app: `current` (default), `latest`, a release
+   * such as `1.5.0`, or the path of a Bun executable. Other versions are
+   * downloaded once and kept in a cache. See {@link parseBunVersion}.
    *
    * When it isn't the running Bun, the whole command runs again with that
    * Bun, so call `build()` before anything else in a build script.
@@ -221,6 +210,11 @@ export function outputPath(
     : join(options.outdir, executableFileName(options.name, target));
 }
 
+/** Whether a file starts with a shebang line, such as `#!/usr/bin/env bun` */
+function startsWithShebang(path: string): boolean {
+  return existsSync(path) && readFileSync(path, "utf8").startsWith("#!");
+}
+
 /**
  * The `Bun.build` config that {@link build} uses for one target. Use it to
  * build with `Bun.build` yourself, changing anything you need:
@@ -253,7 +247,10 @@ export function bunBuildConfig(
       target: "bun",
       outdir: options.outdir,
       naming: `${options.name}.js`,
-      banner: "#!/usr/bin/env bun",
+      // Bun keeps the entry point's own shebang, and a second one is a syntax error
+      ...(startsWithShebang(options.entry)
+        ? {}
+        : { banner: "#!/usr/bin/env bun" }),
       ...options.config,
     } as Bun.BuildConfig;
   }
@@ -274,16 +271,12 @@ export function bunBuildConfig(
   return { ...shared, compile, ...options.config } as Bun.BuildConfig;
 }
 
-/**
- * Whether the running Bun can compile ahead of time. It asks the Bun
- * executable, because there is no API for it.
- */
+/** The first Bun release that compiles ahead of time */
+const FIRST_AOT_BUN = "1.5.0";
+
+/** Whether the running Bun can compile ahead of time: Bun 1.5.0 and newer can */
 export function supportsAot(): boolean {
-  const help = Bun.spawnSync([process.execPath, "build", "--help"], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  return help.stdout.toString().includes("--aot");
+  return Bun.semver.satisfies(Bun.version, `>=${FIRST_AOT_BUN}`);
 }
 
 /**
@@ -366,8 +359,8 @@ function checkTargets(
   }
   if (executables.length > 0 && !supportsAot()) {
     throw new BuildError(
-      `Bun ${Bun.version} can't compile ahead of time. So far only Bun canary builds can. ` +
-        `Build with --bun canary (bun: "canary" in a script), or run \`bun upgrade --canary\`.`,
+      `Bun ${Bun.version} can't compile ahead of time: that needs Bun ${FIRST_AOT_BUN} or newer. ` +
+        `Run \`bun upgrade\`, or build with --bun latest (bun: "latest" in a script).`,
     );
   }
 }

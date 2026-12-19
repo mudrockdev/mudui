@@ -17,11 +17,11 @@ import {
 } from "../src/lib/tray/linux/dbus.ts";
 import { toPixmap } from "../src/lib/tray/linux/tray.ts";
 import { copyMenu, numberMenu, sameMenu } from "../src/lib/tray/menu.ts";
-import {
-  createTray,
-  type TrayImage,
-  type TrayMenuItem,
-} from "../src/lib/tray/index.ts";
+// Not from tray/index.ts: under `bun test --aot` that file would be compiled
+// ahead of time, and the compiler can't follow its re-export of Tray.svelte,
+// which only the preload's plugin compiles. TrayApp.svelte then finds no `Tray`.
+import { createTray } from "../src/lib/tray/tray.ts";
+import type { TrayImage, TrayMenuItem } from "../src/lib/tray/index.ts";
 import TrayApp from "./fixtures/TrayApp.svelte";
 
 const fixtures = join(import.meta.dir, "fixtures/png");

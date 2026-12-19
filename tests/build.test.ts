@@ -77,46 +77,21 @@ describe("targets", () => {
 });
 
 describe("Bun versions", () => {
-  test("releases, canary and latest", () => {
+  test("releases and latest", () => {
     expect(parseBunVersion("current")).toEqual({ kind: "current" });
-    expect(parseBunVersion("canary")).toEqual({ kind: "canary" });
     expect(parseBunVersion("latest")).toEqual({ kind: "latest" });
-    for (const spec of ["1.4.5", "v1.4.5", "bun-v1.4.5"]) {
+    for (const spec of ["1.5.0", "v1.5.0", "bun-v1.5.0"]) {
       expect(parseBunVersion(spec)).toEqual({
         kind: "release",
-        tag: "bun-v1.4.5",
+        tag: "bun-v1.5.0",
       });
     }
   });
 
-  test("pull requests and commits", () => {
-    for (const spec of [
-      "#45631",
-      "pr:45631",
-      "45631",
-      "https://github.com/oven-sh/bun/pull/45631",
-    ]) {
-      expect(parseBunVersion(spec)).toEqual({
-        kind: "pull-request",
-        number: 45631,
-      });
+  test("canary, pull requests and commits are not supported", () => {
+    for (const spec of ["canary", "#45631", "pr:45631", "b4928cb"]) {
+      expect(() => parseBunVersion(spec)).toThrow("is not a Bun version");
     }
-    expect(parseBunVersion("B4928CB")).toEqual({
-      kind: "commit",
-      sha: "b4928cb",
-    });
-    expect(parseBunVersion("commit:1234567")).toEqual({
-      kind: "commit",
-      sha: "1234567",
-    });
-    expect(
-      parseBunVersion(
-        "https://github.com/oven-sh/bun/commit/b4928cbc25057180b02c94720de2bb0a50edcdf2",
-      ),
-    ).toEqual({
-      kind: "commit",
-      sha: "b4928cbc25057180b02c94720de2bb0a50edcdf2",
-    });
   });
 
   test("paths and mistakes", () => {
@@ -216,6 +191,28 @@ describe("build", () => {
     expect(logs[0]).toBe("Building npm…");
   }, 60_000);
 
+  test("the npm file has one shebang, also when the entry point has its own", async () => {
+    for (const entry of ["", "#!/usr/bin/env bun\n"]) {
+      const root = await temporaryDirectory(true);
+      await Bun.write(
+        join(root, "package.json"),
+        JSON.stringify({ name: "cli" }),
+      );
+      await Bun.write(
+        join(root, "src/main.ts"),
+        `${entry}console.log("ran");\n`,
+      );
+      await build({ root, targets: ["npm"], log: false });
+
+      const file = join(root, "dist/cli.js");
+      const script = await Bun.file(file).text();
+      expect(script).toStartWith("#!/usr/bin/env bun\n");
+      expect(script.match(/^#!/gm)).toHaveLength(1);
+      const run = Bun.spawnSync([process.execPath, file]);
+      expect(run.stdout.toString().trim()).toBe("ran");
+    }
+  }, 60_000);
+
   test("AOT refuses other platforms before building anything", async () => {
     const other = hostTarget().platform === "linux" ? "windows" : "linux";
     await expect(
@@ -266,11 +263,9 @@ describe("files", () => {
       { "app/README": "read me", "app/bin/app": "binary" },
       { compress: "gzip" },
     ).bytes();
-    const file = await extractFile(archive, "tar.gz", (path) =>
-      path.endsWith("/app"),
-    );
+    const file = await extractFile(archive, (path) => path.endsWith("/app"));
     expect(new TextDecoder().decode(file)).toBe("binary");
-    await expect(extractFile(archive, "tar.gz", () => false)).rejects.toThrow(
+    await expect(extractFile(archive, () => false)).rejects.toThrow(
       "It has: app/README, app/bin/app",
     );
   });

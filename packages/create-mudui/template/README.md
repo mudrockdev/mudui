@@ -7,6 +7,7 @@ bun run dev       # run, restarting on changes
 bun start         # run
 bun start --help  # command line options, defined in src/cli.ts
 bun test          # test
+bun run test:aot  # test the code compiled ahead of time
 bun check         # type check
 bun lint          # find problems in the code
 bun run format    # format the code
@@ -38,13 +39,13 @@ Next to the executables, `dist/SHASUMS256.txt` lists their SHA-256 hashes. Uploa
 
 ### Ahead-of-time compilation
 
-`bun run build:aot` compiles the app to machine code with Bun's new ahead-of-time compiler, so it starts faster and the executable is smaller. It is experimental:
+`bun run build:aot` compiles the app to machine code with Bun's new ahead-of-time compiler, so it starts faster. It also leaves out the parts of Bun the app never uses (`--trim`), so the executable is much smaller. It is experimental:
 
-- So far only Bun canary has the compiler. `--bun canary` downloads it once and builds with it; your own Bun stays as it is.
 - It only builds for the machine it runs on. Build each platform on that platform, such as in a CI matrix.
 - Type errors in `src/` stop the build.
+- `bun run test:aot` runs the tests on compiled code. Bun warns that mudui's preload uses `Bun.plugin`, so the run is compiled less strictly than the executable and some files run from source. The tests still check the app, but run the executable too before you ship it.
 
-`--bun` also takes a release (`--bun 1.4.5`), a pull request in Bun's repository (`--bun '#12345'`), a commit (`--bun 3f9a1c2`) or the path of a Bun executable.
+To build with another Bun without changing your own, `--bun` takes `latest`, a release (`--bun 1.5.0`) or the path of a Bun executable.
 
 ### A build script
 
