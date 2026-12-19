@@ -16,7 +16,7 @@ describe("demos", () => {
       const module = (await import(
         `../src/lib/demos/${entry.demo}.svelte`
       )) as {
-        default: Component<any>;
+        default: Component;
       };
       const t = renderTest(module.default, {
         width: entry.width,

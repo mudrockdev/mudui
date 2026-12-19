@@ -61,7 +61,7 @@ function view(
     terminal.cellSize = options.cellSize ?? { width: 1, height: 2 };
   const app = new App(ImageView, {
     terminal,
-    props: props as any,
+    props,
     scheduler: "manual",
     handleErrors: false,
   });
@@ -226,7 +226,7 @@ describe("graphics protocols", () => {
     expect(take()).toBe("");
 
     // new pixels: sent as a new image, then the old one is deleted
-    (app as any).root; // the fixture's props are fixed, so swap the attribute directly
+    // the fixture's props are fixed, so swap the attribute directly
     const bitmap = [...app.root.descendants()].find(
       (e) => e.name === "bitmap",
     )!;

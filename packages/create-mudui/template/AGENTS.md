@@ -35,6 +35,8 @@ A terminal app built with [Svelte 5](https://svelte.dev) and [mudui](https://mud
 bun run dev       # run, restarting on changes
 bun start         # run
 bun test          # test
+bun check         # type check
+bun lint          # find problems in the code
 <!-- i18n -->
 bun run i18n      # compile the messages (dev, start, test and build do it first)
 <!-- /i18n -->

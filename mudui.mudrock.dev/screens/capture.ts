@@ -24,6 +24,7 @@ import {
 interface Scene {
   /** File name in `src/lib/screens/`, without `.json` */
   name: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each scene has its own props, given in `props`
   component: Component<any>;
   props?: Record<string, unknown>;
   width: number;

@@ -218,14 +218,14 @@ describe("build", () => {
 
   test("AOT refuses other platforms before building anything", async () => {
     const other = hostTarget().platform === "linux" ? "windows" : "linux";
-    expect(build({ targets: [other], aot: true, log: false })).rejects.toThrow(
-      "only work for the machine that builds them",
-    );
+    await expect(
+      build({ targets: [other], aot: true, log: false }),
+    ).rejects.toThrow("only work for the machine that builds them");
   });
 
   test("a missing entry point is explained", async () => {
     const root = await temporaryDirectory();
-    expect(build({ root, name: "x", log: false })).rejects.toThrow(
+    await expect(build({ root, name: "x", log: false })).rejects.toThrow(
       "doesn't exist",
     );
   });
@@ -270,7 +270,7 @@ describe("files", () => {
       path.endsWith("/app"),
     );
     expect(new TextDecoder().decode(file)).toBe("binary");
-    expect(extractFile(archive, "tar.gz", () => false)).rejects.toThrow(
+    await expect(extractFile(archive, "tar.gz", () => false)).rejects.toThrow(
       "It has: app/README, app/bin/app",
     );
   });

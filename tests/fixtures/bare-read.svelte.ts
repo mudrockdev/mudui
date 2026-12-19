@@ -8,6 +8,7 @@ export const effectRuns = () => runs;
 export function trackCount(): () => void {
   return $effect.root(() => {
     $effect(() => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- a bare read is what this fixture tests
       count;
       runs++;
     });

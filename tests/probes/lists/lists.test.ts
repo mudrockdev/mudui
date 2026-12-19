@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Component } from "svelte";
 import { renderTest } from "../../../src/lib/testing/index.ts";
 import PSelect from "./PSelect.svelte";
 import PSelectDisabled from "./PSelectDisabled.svelte";
@@ -8,10 +9,20 @@ import PTable from "./PTable.svelte";
 import PScroll from "./PScroll.svelte";
 import PLog from "./PLog.svelte";
 
-const mk = (C: any, init: any, w = 30, h = 8) => {
-  const ctl: any = {};
+/** What a probe component shares with its test: it puts its state in `s` */
+interface Control {
+  s?: Record<string, unknown>;
+}
+
+const mk = (
+  C: Component<{ init: Record<string, unknown>; ctl: Control }>,
+  init: Record<string, unknown>,
+  w = 30,
+  h = 8,
+) => {
+  const ctl: Control = {};
   const t = renderTest(C, { width: w, height: h, props: { init, ctl } });
-  return { t, s: ctl.s };
+  return { t, s: ctl.s! };
 };
 const lines = (frame: string) =>
   frame.split("\n").map((l) => l.replace(/[│┃]/g, "").trim());

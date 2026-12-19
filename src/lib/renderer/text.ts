@@ -27,7 +27,8 @@ export type WrapMode =
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const width_cache = new Map<string, number>();
 
-const ZERO_WIDTH = /^(?:\p{Mn}|\p{Me}|\p{Cf}|\p{Cc}|[​-‏︀-️])+$/u;
+const ZERO_WIDTH =
+  /^(?:\p{Mn}|\p{Me}|\p{Cf}|\p{Cc}|[\u200B-\u200F]|[\uFE00-\uFE0F])+$/u;
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
 /** Is the code point east-asian wide or fullwidth? */

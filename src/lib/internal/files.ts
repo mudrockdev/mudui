@@ -119,6 +119,7 @@ export async function download(
   } catch (error) {
     throw new Error(
       `Couldn't download ${url}: ${(error as Error).message}. Check the internet connection.`,
+      { cause: error },
     );
   }
   if (!response.ok) {

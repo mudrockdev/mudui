@@ -1,8 +1,8 @@
 export const s = $state({
   value: "",
   query: "",
-  items: [] as any[],
-  chosen: "" as any,
+  items: [] as string[],
+  chosen: "",
   log: [] as string[],
 });
 export function reset(init: Partial<typeof s> = {}) {

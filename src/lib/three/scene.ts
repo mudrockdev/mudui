@@ -7,13 +7,34 @@ import {
   Frustum,
   Sphere,
   Vector3,
+  type AmbientLight,
   type BufferGeometry,
   type Camera,
   type Color,
+  type DirectionalLight,
+  type Fog as ThreeFog,
+  type FogExp2,
+  type HemisphereLight,
+  type InstancedMesh,
+  type Light,
+  type Line,
+  type LineLoop,
+  type LineSegments,
   type Material,
   type Matrix4,
+  type Mesh,
+  type MeshBasicMaterial,
+  type MeshLambertMaterial,
+  type MeshMatcapMaterial,
+  type MeshNormalMaterial,
+  type MeshPhongMaterial,
+  type MeshStandardMaterial,
+  type MeshToonMaterial,
   type Object3D,
+  type PointLight,
+  type Points,
   type Scene,
+  type SpotLight,
   type Texture,
 } from "three";
 
@@ -104,14 +125,70 @@ export interface Sampler {
   matrix: ArrayLike<number>;
 }
 
+/** The kinds of objects the renderers draw */
+export type Drawable = Mesh | Line | Points;
+
 /** An object to draw, with the material (and group) to draw it with */
 export interface Item {
-  object: Object3D;
+  object: Drawable;
   geometry: BufferGeometry;
   material: Material;
   start: number;
   end: number;
   z: number;
+}
+
+// Type guards for three.js objects. They read the `is…` flags that three.js
+// sets on every object (`isMesh`, `isLight` and so on), the same way three.js
+// itself checks types. Unlike `instanceof`, this also works for objects made
+// by another copy of three.js.
+
+export function isMesh(object: Object3D): object is Mesh {
+  return !!(object as Partial<Mesh>).isMesh;
+}
+
+export function isInstancedMesh(object: Object3D): object is InstancedMesh {
+  return !!(object as Partial<InstancedMesh>).isInstancedMesh;
+}
+
+export function isLine(object: Object3D): object is Line {
+  return !!(object as Partial<Line>).isLine;
+}
+
+export function isLineSegments(object: Object3D): object is LineSegments {
+  return !!(object as Partial<LineSegments>).isLineSegments;
+}
+
+export function isLineLoop(object: Object3D): object is LineLoop {
+  return !!(object as Partial<LineLoop>).isLineLoop;
+}
+
+export function isPoints(object: Object3D): object is Points {
+  return !!(object as Partial<Points>).isPoints;
+}
+
+function isLight(object: Object3D): object is Light {
+  return !!(object as Partial<Light>).isLight;
+}
+
+function isAmbientLight(light: Light): light is AmbientLight {
+  return !!(light as Partial<AmbientLight>).isAmbientLight;
+}
+
+function isHemisphereLight(light: Light): light is HemisphereLight {
+  return !!(light as Partial<HemisphereLight>).isHemisphereLight;
+}
+
+function isDirectionalLight(light: Light): light is DirectionalLight {
+  return !!(light as Partial<DirectionalLight>).isDirectionalLight;
+}
+
+function isSpotLight(light: Light): light is SpotLight {
+  return !!(light as Partial<SpotLight>).isSpotLight;
+}
+
+function isPointLight(light: Light): light is PointLight {
+  return !!(light as Partial<PointLight>).isPointLight;
 }
 
 /** Gathers the scene's visible lights, in world space */
@@ -123,17 +200,17 @@ export function gatherLights(scene: Scene): Lights {
     point: [],
     spot: [],
   };
-  const color_of = (light: any) =>
+  const color_of = (light: Light) =>
     new Vector3(light.color.r, light.color.g, light.color.b).multiplyScalar(
       light.intensity,
     );
-  scene.traverseVisible((object: any) => {
-    if (!object.isLight) return;
-    if (object.isAmbientLight) {
+  scene.traverseVisible((object) => {
+    if (!isLight(object)) return;
+    if (isAmbientLight(object)) {
       lights.ambient[0] += object.color.r * object.intensity;
       lights.ambient[1] += object.color.g * object.intensity;
       lights.ambient[2] += object.color.b * object.intensity;
-    } else if (object.isHemisphereLight) {
+    } else if (isHemisphereLight(object)) {
       lights.hemisphere.push({
         sky: color_of(object),
         ground: new Vector3(
@@ -143,7 +220,7 @@ export function gatherLights(scene: Scene): Lights {
         ).multiplyScalar(object.intensity),
         up: new Vector3().setFromMatrixPosition(object.matrixWorld).normalize(),
       });
-    } else if (object.isDirectionalLight || object.isSpotLight) {
+    } else if (isDirectionalLight(object) || isSpotLight(object)) {
       // a target that isn't in the scene is never updated by it
       if (!object.target.parent) object.target.updateMatrixWorld();
       const position = new Vector3().setFromMatrixPosition(object.matrixWorld);
@@ -151,7 +228,7 @@ export function gatherLights(scene: Scene): Lights {
         object.target.matrixWorld,
       );
       const direction = position.clone().sub(target).normalize();
-      if (object.isDirectionalLight)
+      if (isDirectionalLight(object))
         lights.directional.push({ direction, color: color_of(object) });
       else
         lights.spot.push({
@@ -163,7 +240,7 @@ export function gatherLights(scene: Scene): Lights {
           coneCos: Math.cos(object.angle),
           penumbraCos: Math.cos(object.angle * (1 - object.penumbra)),
         });
-    } else if (object.isPointLight) {
+    } else if (isPointLight(object)) {
       lights.point.push({
         position: new Vector3().setFromMatrixPosition(object.matrixWorld),
         color: color_of(object),
@@ -177,13 +254,18 @@ export function gatherLights(scene: Scene): Lights {
 
 /** The scene's fog, or null without any */
 export function gatherFog(scene: Scene): Fog | null {
-  const fog = scene.fog as any;
+  const fog = scene.fog;
   if (!fog) return null;
+  // linear fog has `isFog`, exponential fog has `isFogExp2`
+  const linear = (fog as Partial<ThreeFog>).isFog ? (fog as ThreeFog) : null;
+  const exponential = (fog as Partial<FogExp2>).isFogExp2
+    ? (fog as FogExp2)
+    : null;
   return {
     color: [fog.color.r, fog.color.g, fog.color.b],
-    near: fog.isFog ? fog.near : 0,
-    far: fog.isFog ? fog.far : 0,
-    density: fog.isFogExp2 ? fog.density : 0,
+    near: linear ? linear.near : 0,
+    far: linear ? linear.far : 0,
+    density: exponential ? exponential.density : 0,
   };
 }
 
@@ -204,13 +286,13 @@ export function gatherItems(
   _frustum.setFromProjectionMatrix(view_projection);
   const opaque: Item[] = [];
   const transparent: Item[] = [];
-  scene.traverseVisible((object: any) => {
-    if (!(object.isMesh || object.isLine || object.isPoints)) return;
+  scene.traverseVisible((object) => {
+    if (!(isMesh(object) || isLine(object) || isPoints(object))) return;
     if (!camera.layers.test(object.layers)) return;
     const geometry: BufferGeometry = object.geometry;
     if (!geometry?.attributes?.position) return;
 
-    if (object.frustumCulled && !object.isInstancedMesh) {
+    if (object.frustumCulled && !isInstancedMesh(object)) {
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       _sphere.copy(geometry.boundingSphere!).applyMatrix4(object.matrixWorld);
       if (!_frustum.intersectsSphere(_sphere)) return;
@@ -250,12 +332,41 @@ export function gatherItems(
 
 /** Whether a mesh's material draws only its edges */
 export function isWireframe(material: Material): boolean {
-  return !!(material as any).wireframe;
+  return !!(material as Partial<MeshBasicMaterial>).wireframe;
 }
+
+/**
+ * The settings `readSurface` reads from a material. Beyond the ones every
+ * material has, each kind of material has only some of them, so those are
+ * optional: a missing one reads as undefined.
+ */
+type SurfaceSettings = Material &
+  Partial<
+    Pick<
+      MeshStandardMaterial,
+      | "color"
+      | "emissive"
+      | "emissiveIntensity"
+      | "map"
+      | "flatShading"
+      | "fog"
+      | "roughness"
+      | "metalness"
+      | "isMeshStandardMaterial"
+    > &
+      Pick<
+        MeshPhongMaterial,
+        "specular" | "shininess" | "isMeshPhongMaterial"
+      > &
+      Pick<MeshMatcapMaterial, "matcap" | "isMeshMatcapMaterial"> &
+      Pick<MeshNormalMaterial, "isMeshNormalMaterial"> &
+      Pick<MeshToonMaterial, "isMeshToonMaterial"> &
+      Pick<MeshLambertMaterial, "isMeshLambertMaterial">
+  >;
 
 /** Reads the settings the renderers use from a material */
 export function readSurface(material: Material): Surface {
-  const m = material as any;
+  const m = material as SurfaceSettings;
   const color: Color | undefined = m.color;
   const emissive: Color | undefined = m.emissive;
   const emissive_intensity = m.emissiveIntensity ?? 1;

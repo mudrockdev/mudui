@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { renderTest } from "../../../src/lib/testing/index.ts";
 import Display from "./Display.svelte";
 
-const render = (variant: string, p: any, width = 20, height = 1) => {
+const render = (
+  variant: string,
+  p: Record<string, unknown>,
+  width = 20,
+  height = 1,
+) => {
   const t = renderTest(Display, { width, height, props: { variant, p } });
   const out = t.frame();
   t.unmount();

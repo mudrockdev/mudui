@@ -29,10 +29,9 @@ export interface DemoSession {
 
 /** Starts `component` as a full-screen mudui app in a terminal of the given size */
 export function runDemo(
-  component: Component<any>,
+  component: Component,
   options: DemoOptions,
 ): DemoSession {
-  let app: App | undefined;
   let frameRequested = false;
 
   // mudui draws at most 60 times a second; the page redraws once per animation frame
@@ -41,11 +40,12 @@ export function runDemo(
     frameRequested = true;
     requestAnimationFrame(() => {
       frameRequested = false;
-      if (app) options.onFrame(screenToData(app.screen));
+      // this runs on a later frame, after `app` below is set
+      options.onFrame(screenToData(app.screen));
     });
   });
 
-  app = new App(component, {
+  const app = new App(component, {
     terminal,
     fullscreen: true,
     mouse: true,

@@ -38,5 +38,10 @@
   "sort": ["kind", "alphabetical"],
   "validation": {
     "notExported": false
+  },
+  "externalSymbolLinkMappings": {
+    "bun-types": {
+      "\"bun\".unsafe.setJITPolicy": "https://bun.com/docs/compiler/executables#jit-policy"
+    }
   }
 }

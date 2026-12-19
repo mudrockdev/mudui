@@ -169,7 +169,9 @@ export async function create({
       dev: compiled("bun --watch src/main.ts"),
       start: compiled("bun src/main.ts"),
       test: compiled("bun test"),
-      format: "bun fmt --write .",
+      check: "bun check",
+      lint: "bun lint",
+      format: "bun fmt",
       // `mudui build` takes targets and options; see `mudui build --help`
       build: compiled("mudui build"),
       "build:linux": compiled("mudui build linux"),

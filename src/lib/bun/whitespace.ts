@@ -2,7 +2,7 @@
  * Whitespace handling for components compiled for the terminal. It uses no
  * Bun APIs, so other build tools (such as the website's Vite config) can use it.
  */
-import { parse } from "svelte/compiler";
+import { parse, type AST } from "svelte/compiler";
 
 /**
  * Gives template whitespace HTML semantics: a run of whitespace that contains a
@@ -22,9 +22,9 @@ export function normalizeWhitespace(source: string, filename?: string): string {
       for (const child of node) visit(child);
       return;
     }
-    const n = node as Record<string, any>;
+    const n = node as Record<string, unknown>;
     if (n.type === "Fragment") {
-      for (const child of n.nodes) {
+      for (const child of (n as unknown as AST.Fragment).nodes) {
         if (child.type === "Text") {
           const text = child.raw.replace(/[ \t]*\r?\n\s*/g, " ");
           if (text !== child.raw)

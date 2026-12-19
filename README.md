@@ -137,7 +137,8 @@ Inside components, call these during initialisation:
 ```sh
 bun install
 bun run test        # library tests (renderer, layout, input, components)
-bun run check       # svelte-check
+bun check           # type check with TypeScript 7 (bun check), then svelte-check
+bun lint            # lint with Bun's built-in linter
 bun run example     # run the example app
 bun run showcase    # images and 3D
 bun run bench       # benchmarks (see BENCHMARK.md)

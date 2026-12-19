@@ -132,7 +132,8 @@ export function mergeTextStyle(
     out = { ...inherited };
     for (const key of TEXT_STYLE_KEYS) {
       const value = own[key];
-      if (value !== undefined) (out as any)[key] = value;
+      // each key gets its own type of value, which TypeScript can't follow through the loop
+      if (value !== undefined) (out as Record<string, unknown>)[key] = value;
     }
     by_own.set(own, out);
   }

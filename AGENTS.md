@@ -50,10 +50,10 @@ Repository layout:
 - `examples/taskboard/`: an example app built with mudui
 - `packages/create-mudui/`: the `bun create mudui` starter
 - `bench/`: rendering benchmarks (`bun run bench`)
-- `docs/`: TypeDoc config and the plugin that documents Svelte component props
+- `docs/`: TypeDoc config, the plugin that documents Svelte component props, and `use-typescript-6.ts`, a preload that makes `svelte-package` and TypeDoc load `typescript-6` (they don't support TypeScript 7 yet)
 - `mudui.mudrock.dev/`: the project website, a static SvelteKit site. `bun run build` there also builds the API reference into `/api`.
 
-Useful commands (from the repository root): `bun run test`, `bun run check`, `bun run docs`, `bun run example`, `bun run bench`, `bun run prepack`.
+Useful commands (from the repository root): `bun run test`, `bun check`, `bun lint`, `bun run docs`, `bun run example`, `bun run bench`, `bun run prepack`.
 
 ## Everything should be human readable
 

@@ -153,7 +153,7 @@ describe("check", () => {
     const check = await updater.check();
     expect(check.cached).toBe(true);
     expect(check.update?.version).toBe("1.1.0");
-    expect(updater.check({ force: true })).rejects.toThrow(
+    await expect(updater.check({ force: true })).rejects.toThrow(
       "Couldn't list the releases",
     );
   });
@@ -194,7 +194,7 @@ describe("install", () => {
     publishGithubReleases(["2.0.0"]);
     const { updater, executablePath } = await testUpdater("1.0.0");
     expect(await updater.install()).toBeNull();
-    expect(updater.install("2.0.0")).rejects.toThrow("is a major update");
+    await expect(updater.install("2.0.0")).rejects.toThrow("is a major update");
     await updater.install("2.0.0", { allowMajor: true });
     expect(await Bun.file(executablePath).text()).toBe("app 2.0.0");
   });
@@ -203,14 +203,14 @@ describe("install", () => {
     publishGithubReleases(["1.0.1"]);
     files.set(`/download/1.0.1/${executableName}`, "tampered");
     const { updater, executablePath } = await testUpdater("1.0.0");
-    expect(updater.install()).rejects.toThrow("checksum");
+    await expect(updater.install()).rejects.toThrow("checksum");
     expect(await Bun.file(executablePath).text()).toBe("app 1.0.0");
   });
 
   test("refuses a download without a checksum, unless told otherwise", async () => {
     publishGithubReleases(["1.0.1"], { checksums: false });
     const { updater } = await testUpdater("1.0.0");
-    expect(updater.install()).rejects.toThrow("has no checksum");
+    await expect(updater.install()).rejects.toThrow("has no checksum");
 
     const trusting = await testUpdater("1.0.0", { requireChecksum: false });
     expect((await trusting.updater.install())?.version).toBe("1.0.1");
@@ -225,7 +225,7 @@ describe("install", () => {
         return false;
       },
     });
-    expect(updater.install()).rejects.toThrow("failed the update check");
+    await expect(updater.install()).rejects.toThrow("failed the update check");
     expect(seen).toEqual(["1.0.1: app 1.0.1"]);
     expect(await Bun.file(executablePath).text()).toBe("app 1.0.0");
   });
@@ -238,7 +238,7 @@ describe("install", () => {
       cacheDir: directory,
     });
     expect(updater.canInstall).toBe(false);
-    expect(updater.install()).rejects.toThrow("bun i -g app@latest");
+    await expect(updater.install()).rejects.toThrow("bun i -g app@latest");
   });
 });
 

@@ -34,6 +34,7 @@ import {
   type Camera,
   type InterleavedBufferAttribute,
   type Object3D,
+  type PointsMaterial,
   type Scene,
 } from "three";
 import type { RgbaImage } from "../renderer/image.js";
@@ -46,6 +47,11 @@ import {
   gatherFog,
   gatherItems,
   gatherLights,
+  isInstancedMesh,
+  isLineLoop,
+  isLineSegments,
+  isMesh,
+  isPoints,
   isWireframe,
   readSurface,
   type Fog,
@@ -314,23 +320,24 @@ export class SoftwareRenderer implements SceneRenderer {
   }
 
   #draw(item: Item) {
-    const object = item.object as any;
+    const object = item.object;
     const surface = readSurface(item.material);
-    const instances = object.isInstancedMesh ? object.count : 1;
+    const instanced = isInstancedMesh(object) ? object : null;
+    const instances = instanced ? instanced.count : 1;
     const previous = this.#previous_worlds.get(object) ?? object.matrixWorld;
     for (let instance = 0; instance < instances; instance++) {
       _world.copy(object.matrixWorld);
       _previous_world.copy(previous);
-      if (object.isInstancedMesh) {
-        object.getMatrixAt(instance, _instance);
+      if (instanced) {
+        instanced.getMatrixAt(instance, _instance);
         _world.multiply(_instance);
         _previous_world.multiply(_instance);
       }
       this.#transform(item.geometry, surface);
-      if (object.isMesh && !isWireframe(item.material))
+      if (isMesh(object) && !isWireframe(item.material))
         this.#draw_triangles(item, surface);
-      else if (object.isPoints) this.#draw_points(item, surface);
-      else this.#draw_lines(item, surface, object.isMesh);
+      else if (isPoints(object)) this.#draw_points(item, surface);
+      else this.#draw_lines(item, surface, isMesh(object));
     }
   }
 
@@ -557,7 +564,6 @@ export class SoftwareRenderer implements SceneRenderer {
     const inverse_area = 1 / area;
     const fragment = this.#fragment;
     const rgba = this.#rgba;
-    const pixels = this.#pixels;
     const depth = this.#depth;
     const motion = this.#motion;
     const va = a + 4;
@@ -937,7 +943,7 @@ export class SoftwareRenderer implements SceneRenderer {
 
   /** Lines, and the edges of wireframe meshes, one pixel wide */
   #draw_lines(item: Item, surface: Surface, wireframe: boolean) {
-    const object = item.object as any;
+    const object = item.object;
     const index = item.geometry.index;
     const vertex = (i: number) => (index ? index.getX(i) : i);
     const segments: [number, number][] = [];
@@ -949,13 +955,13 @@ export class SoftwareRenderer implements SceneRenderer {
         const c = vertex(i + 2);
         segments.push([a, b], [b, c], [c, a]);
       }
-    } else if (object.isLineSegments) {
+    } else if (isLineSegments(object)) {
       for (let i = item.start; i + 1 < item.end; i += 2)
         segments.push([vertex(i), vertex(i + 1)]);
     } else {
       for (let i = item.start; i + 1 < item.end; i++)
         segments.push([vertex(i), vertex(i + 1)]);
-      if (object.isLineLoop && item.end - item.start > 2)
+      if (isLineLoop(object) && item.end - item.start > 2)
         segments.push([vertex(item.end - 1), vertex(item.start)]);
     }
     const lit = { ...surface, shading: "basic" as Shading };
@@ -1013,7 +1019,9 @@ export class SoftwareRenderer implements SceneRenderer {
 
   /** Points: squares of `material.size` pixels (smaller further away with `sizeAttenuation`) */
   #draw_points(item: Item, surface: Surface) {
-    const material = item.material as any;
+    // points are drawn with a PointsMaterial, which has `size` and
+    // `sizeAttenuation`
+    const material = item.material as PointsMaterial;
     const index = item.geometry.index;
     const width = this.width;
     const height = this.height;

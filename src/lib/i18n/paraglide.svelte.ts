@@ -116,7 +116,8 @@ export function connectParaglide<Locale extends string>(
   getLocale();
 
   runtime.overwriteGetLocale(() => {
-    localeChanges;
+    // read it so that whatever called getLocale() runs again when the locale changes
+    void localeChanges;
     return getLocale();
   });
 

@@ -4,3 +4,8 @@ minimumReleaseAge = "3d"
 [test]
 preload = ["./src/lib/bun/preload.ts"]
 root = "./tests"
+
+[lint.rules]
+# Terminal input and output are escape sequences that start with the control
+# character ESC (\x1b), so regular expressions that match them have to use it.
+"no-control-regex" = "off"

@@ -9,6 +9,9 @@ import type { Rect } from "./geometry.js";
 import type { ComputedStyle } from "./style.js";
 import type { TextLine } from "./text.js";
 
+// Handlers take different kinds of events, and a handler for one kind
+// doesn't fit a type that takes `unknown`.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Listener = (event: any) => unknown;
 
 export type TNode = TElement | TText | TComment | TFragment;
@@ -23,7 +26,8 @@ abstract class TNodeBase {
 
   /** The top-most ancestor (or the node itself) */
   get top(): TNode {
-    let node: TNodeBase = this;
+    let node = this.parent;
+    if (!node) return this as TNodeBase as TNode;
     while (node.parent) node = node.parent;
     return node as TNode;
   }

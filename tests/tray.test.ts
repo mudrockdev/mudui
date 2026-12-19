@@ -74,13 +74,13 @@ describe("PNG icons", () => {
   });
 
   test("explains what is wrong with an icon", async () => {
-    expect(loadIcon("missing.png")).rejects.toThrow(
+    await expect(loadIcon("missing.png")).rejects.toThrow(
       'The tray icon "missing.png" does not exist',
     );
-    expect(loadIcon(new Uint8Array([1, 2, 3]))).rejects.toThrow(
+    await expect(loadIcon(new Uint8Array([1, 2, 3]))).rejects.toThrow(
       "The tray icon is not a PNG file.",
     );
-    expect(
+    await expect(
       loadIcon({ width: 2, height: 2, pixels: new Uint8Array(3) }),
     ).rejects.toThrow("A 2×2 tray image needs 16 bytes of pixels");
   });

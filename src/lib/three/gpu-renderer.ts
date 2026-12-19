@@ -15,6 +15,7 @@ import {
   type Camera,
   type InterleavedBufferAttribute,
   type Object3D,
+  type PointsMaterial,
   type Scene,
   type Texture,
 } from "three";
@@ -37,6 +38,11 @@ import {
   gatherFog,
   gatherItems,
   gatherLights,
+  isInstancedMesh,
+  isLineLoop,
+  isLineSegments,
+  isMesh,
+  isPoints,
   isWireframe,
   readSurface,
   type Item,
@@ -443,11 +449,11 @@ export class GpuRenderer implements SceneRenderer {
     let triangles = 0;
     for (const item of items) {
       const surface = readSurface(item.material);
-      const object = item.object as any;
+      const object = item.object;
       const kind: Kind =
-        object.isMesh && !isWireframe(item.material)
+        isMesh(object) && !isWireframe(item.material)
           ? KIND_TRIANGLES
-          : object.isPoints
+          : isPoints(object)
             ? KIND_POINTS
             : KIND_LINES;
       const geometry = this.#geometry(item, kind);
@@ -470,12 +476,13 @@ export class GpuRenderer implements SceneRenderer {
         depthWrite: surface.depthWrite,
       };
       const previous = this.#previous_worlds.get(object) ?? object.matrixWorld;
-      const instances = object.isInstancedMesh ? object.count : 1;
+      const instanced = isInstancedMesh(object) ? object : null;
+      const instances = instanced ? instanced.count : 1;
       for (let instance = 0; instance < instances; instance++) {
         _world.copy(object.matrixWorld);
         _previous_world.copy(previous);
-        if (object.isInstancedMesh) {
-          object.getMatrixAt(instance, _instance);
+        if (instanced) {
+          instanced.getMatrixAt(instance, _instance);
           _world.multiply(_instance);
           _previous_world.multiply(_instance);
         }
@@ -605,12 +612,12 @@ export class GpuRenderer implements SceneRenderer {
 
     const index = geometry.index;
     if (kind === KIND_LINES) {
-      const object = item.object as any;
-      const mode = object.isMesh
+      const object = item.object;
+      const mode = isMesh(object)
         ? "wireframe"
-        : object.isLineSegments
+        : isLineSegments(object)
           ? "segments"
-          : object.isLineLoop
+          : isLineLoop(object)
             ? "loop"
             : "strip";
       const key = `${mode}:${item.start}:${item.end}:${attribute_version(index)}`;
@@ -748,7 +755,9 @@ export class GpuRenderer implements SceneRenderer {
     put(DRAW_COLOR, [surface.r, surface.g, surface.b, surface.opacity]);
     put(DRAW_EMISSIVE, [...surface.emissive, surface.alphaTest]);
     put(DRAW_SPECULAR, [...surface.specular, surface.shininess]);
-    const material = item.material as any;
+    // only a PointsMaterial has `size` and `sizeAttenuation`; on other
+    // materials they are undefined
+    const material = item.material as Partial<PointsMaterial>;
     put(DRAW_EXTRA, [
       surface.roughness,
       surface.metalness,

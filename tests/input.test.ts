@@ -1,14 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { InputParser, keySequence } from "../src/lib/runtime/input.ts";
+import {
+  InputParser,
+  keySequence,
+  type KeyInput,
+} from "../src/lib/runtime/input.ts";
 import { KeyEvent } from "../src/lib/runtime/events.ts";
 
 const parse = (data: string) => new InputParser().feed(data);
 const keys = (data: string) =>
   parse(data).map((e) => {
     if (e.kind !== "key") return e.kind;
-    const mods = ["ctrl", "alt", "shift"].filter((m) => (e as any)[m]);
+    const mods = (["ctrl", "alt", "shift"] as const).filter((m) => e[m]);
     return [...mods, e.key].join("+");
   });
+
+/** Parses `data`, which must be a single key press */
+function keyInput(data: string): KeyInput {
+  const [event] = parse(data);
+  if (event?.kind !== "key")
+    throw new Error(`${JSON.stringify(data)} is not a key press`);
+  return event;
+}
 
 describe("input parser", () => {
   test("printable characters and graphemes", () => {
@@ -103,19 +115,17 @@ describe("input parser", () => {
       "G",
       "Delete",
     ]) {
-      const [event] = parse(keySequence(description));
-      expect(event.kind).toBe("key");
-      expect(new KeyEvent("keydown", event as any).is(description)).toBe(true);
+      const event = keyInput(keySequence(description));
+      expect(new KeyEvent("keydown", event).is(description)).toBe(true);
     }
   });
 
   test("KeyEvent.is matches modifiers exactly", () => {
-    const [ctrl_s] = parse("\x13");
-    const event = new KeyEvent("keydown", ctrl_s as any);
+    const event = new KeyEvent("keydown", keyInput("\x13"));
     expect(event.is("ctrl+s")).toBe(true);
     expect(event.is("s")).toBe(false);
-    const [upper] = parse("G");
-    expect(new KeyEvent("keydown", upper as any).is("g")).toBe(false);
-    expect(new KeyEvent("keydown", upper as any).is("shift+g")).toBe(true);
+    const upper = keyInput("G");
+    expect(new KeyEvent("keydown", upper).is("g")).toBe(false);
+    expect(new KeyEvent("keydown", upper).is("shift+g")).toBe(true);
   });
 });

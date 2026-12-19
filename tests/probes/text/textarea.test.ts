@@ -3,7 +3,12 @@ import { renderTest } from "../../../src/lib/testing/index.ts";
 import TA from "./TA.svelte";
 import { s, reset } from "./state.svelte.ts";
 
-const mount = (value: string, props: any, w: number, h: number) => {
+const mount = (
+  value: string,
+  props: Record<string, unknown>,
+  w: number,
+  h: number,
+) => {
   reset({ value });
   const t = renderTest(TA, { width: w, height: h, props });
   t.frame();

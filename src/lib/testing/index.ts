@@ -18,11 +18,14 @@ import { VirtualTerminal } from "../runtime/terminal.js";
 import type { TElement } from "../renderer/nodes.js";
 import type { Screen } from "../renderer/screen.js";
 
-export interface RenderTestOptions<Props extends Record<string, any>> {
+export interface RenderTestOptions<
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Svelte's own props type, see RenderOptions
+  Props extends Record<string, any>,
+> {
   width?: number;
   height?: number;
   props?: Props;
-  context?: Map<any, any>;
+  context?: Map<unknown, unknown>;
   /** Fill the whole virtual terminal (default `true`). Inline mode sizes the frame to the content. */
   fullscreen?: boolean;
 }
@@ -56,7 +59,11 @@ export interface TestRenderer {
   unmount(): void;
 }
 
-export function renderTest<Props extends Record<string, any>>(
+export function renderTest<
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Svelte's own props type, see RenderOptions
+  Props extends Record<string, any>,
+>(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- whatever the component exports and binds
   component: Component<Props, any, any>,
   options: RenderTestOptions<Props> = {},
 ): TestRenderer {

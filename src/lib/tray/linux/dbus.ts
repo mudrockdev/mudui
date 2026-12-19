@@ -618,6 +618,7 @@ export class DBusConnection {
     } catch (error) {
       throw new Error(
         `Could not connect to the D-Bus session bus at ${path}: ${(error as Error).message}`,
+        { cause: error },
       );
     }
 

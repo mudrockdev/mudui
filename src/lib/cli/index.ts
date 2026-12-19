@@ -271,7 +271,11 @@ export function command(name: string): Command {
   return new Command(name);
 }
 
-export class Command<A extends unknown[] = [], O = {}> {
+export class Command<
+  A extends unknown[] = [],
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- no options yet: each option() adds its key to this type
+  O = {},
+> {
   #name: string;
   #description = "";
   #usage?: string;
@@ -279,12 +283,17 @@ export class Command<A extends unknown[] = [], O = {}> {
   #helpText = { before: "", after: "" };
   #options: OptionDef[] = [];
   #arguments: ArgumentDef[] = [];
+  // Subcommands and parents have their own argument and option types, and
+  // their actions take different parameters, so only `any` fits them all.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
   #commands: Command<any, any>[] = [];
   #parent?: Command<any, any>;
   #action?: (...params: any[]) => unknown;
-  #parsed?: ParseResult<any, any>;
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  #parsed?: ParseResult<A, O>;
   #settings: Settings;
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the parent has its own types, see #commands
   constructor(name: string, parent?: Command<any, any>) {
     this.#name = name;
     this.#parent = parent;
@@ -337,7 +346,11 @@ export class Command<A extends unknown[] = [], O = {}> {
    * - `--log [file]`: takes an optional value, `true` when given without one
    * - `--tag <tags...>`: takes one or more values, collected into an array
    */
-  option<const F extends string, const C extends OptionConfig = {}>(
+  option<
+    const F extends string,
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- no settings given
+    const C extends OptionConfig = {},
+  >(
     flags: F,
     description = "",
     // `& OptionConfig` gives inline `parse` functions their parameter type
@@ -346,11 +359,17 @@ export class Command<A extends unknown[] = [], O = {}> {
     const def = parseFlags(flags, description, config ?? {});
     this.#checkConflicts(def);
     this.#options.push(def);
+    // the same object; only its type gains the new option or argument
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this as any;
   }
 
   /** Adds a positional argument: `<name>` (required), `[name]` (optional), `<name...>` or `[name...]` (the rest) */
-  argument<const S extends string, const C extends ArgumentConfig = {}>(
+  argument<
+    const S extends string,
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- no settings given
+    const C extends ArgumentConfig = {},
+  >(
     spec: S,
     description = "",
     config?: C & ArgumentConfig,
@@ -378,6 +397,8 @@ export class Command<A extends unknown[] = [], O = {}> {
       variadic: !!match[3],
       config: config ?? {},
     });
+    // the same object; only its type gains the new option or argument
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this as any;
   }
 
@@ -598,6 +619,7 @@ export class Command<A extends unknown[] = [], O = {}> {
     const values: Record<string, unknown> = {};
     const given = new Set<string>();
     const positionals: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a subcommand has its own types, see #commands
     let sub: { command: Command<any, any>; rest: string[] } | undefined;
 
     const find = (

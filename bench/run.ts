@@ -83,6 +83,7 @@ const SCHEDULER_TIME = args.quick ? 600 : 2000;
 
 // ── scenarios ────────────────────────────────────────────────────────────────
 
+import type { Component } from "svelte";
 import type { ThreeViewStats } from "../src/lib/three/index.ts";
 import type { Bench } from "./bench.ts";
 
@@ -279,11 +280,14 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 // ── runners ──────────────────────────────────────────────────────────────────
 
-const scenes = new Map<string, any>();
-async function load(scene: string) {
-  if (!scenes.has(scene))
-    scenes.set(scene, (await import(`./scenes/${scene}.svelte`)).default);
-  return scenes.get(scene);
+const scenes = new Map<string, Component>();
+async function load(scene: string): Promise<Component> {
+  let component = scenes.get(scene);
+  if (!component) {
+    component = (await import(`./scenes/${scene}.svelte`)).default as Component;
+    scenes.set(scene, component);
+  }
+  return component;
 }
 
 async function mount(s: Scenario, options: Record<string, unknown> = {}) {

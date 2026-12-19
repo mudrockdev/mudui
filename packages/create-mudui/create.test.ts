@@ -50,7 +50,9 @@ describe("create-mudui", () => {
     expect(manifest.engines.bun).toStartWith(">=");
     expect(manifest.scripts.start).toBe("bun src/main.ts");
     expect(manifest.scripts.test).toBe("bun test");
-    expect(manifest.scripts.format).toBe("bun fmt --write .");
+    expect(manifest.scripts.check).toBe("bun check");
+    expect(manifest.scripts.lint).toBe("bun lint");
+    expect(manifest.scripts.format).toBe("bun fmt");
     expect(manifest.scripts.build).toBe("mudui build");
     expect(manifest.scripts["build:windows"]).toBe("mudui build windows");
     expect(manifest.scripts["build:linux"]).toBe("mudui build linux");
@@ -122,7 +124,7 @@ describe("create-mudui", () => {
     expect(manifest.scripts["build:npm"]).toBe(
       "bun run i18n && mudui build npm",
     );
-    expect(manifest.scripts.format).toBe("bun fmt --write .");
+    expect(manifest.scripts.format).toBe("bun fmt");
 
     expect(await read(`${dir}/src/main.ts`)).toContain(
       "connectParaglide(runtime)",
@@ -167,7 +169,7 @@ describe("create-mudui", () => {
     const dir = `${root}/taken`;
     await create({ dir });
     await Bun.write(`${dir}/extra`, "");
-    expect(create({ dir })).rejects.toThrow("is not empty");
+    await expect(create({ dir })).rejects.toThrow("is not empty");
   });
 
   test("package names", () => {

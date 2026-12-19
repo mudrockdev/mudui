@@ -6,8 +6,12 @@
  * function). Neither helper type is exported, so TypeDoc renders every component
  * as a bare `Component`. This replaces the type of each component variable with
  * its props object, so each prop is listed with its type and doc comment.
+ *
+ * TypeDoc runs on TypeScript 6, because TypeScript 7 has no compiler API for it
+ * yet. `docs/use-typescript-6.ts` makes TypeDoc load `typescript-6`, so this file
+ * imports the same copy to read the nodes and types TypeDoc hands it.
  */
-import ts from "typescript";
+import ts from "typescript-6";
 import {
   Comment,
   CommentTag,

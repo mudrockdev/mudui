@@ -206,9 +206,17 @@ export class Fsr3Upscaler {
     const reset = input.reset || this.#first;
 
     if (this.#first) {
-      for (const image of [...images.accumulation, ...images.luma]) {
-        commands.clearImage(image, [0, 0, 0, 0]);
-      }
+      // New GPU images hold whatever was in their memory before. The default
+      // exposure and reactive mask are never written, and FSR 3 expects them
+      // to be 0 (no reactivity, exposure from the constants), as AMD's SDK
+      // creates them. Leftovers there made it throw away its history.
+      const cleared = [
+        ...images.accumulation,
+        ...images.luma,
+        images.defaultExposure,
+        images.defaultReactivity,
+      ];
+      for (const image of cleared) commands.clearImage(image, [0, 0, 0, 0]);
     }
     // which image of each pair is read, and which written, this frame
     const accumulation_read = pick(images.accumulation, odd);

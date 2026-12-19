@@ -7,6 +7,8 @@ bun run dev       # run, restarting on changes
 bun start         # run
 bun start --help  # command line options, defined in src/cli.ts
 bun test          # test
+bun check         # type check
+bun lint          # find problems in the code
 bun run format    # format the code
 
 bun run build           # a single executable for this machine, in dist/

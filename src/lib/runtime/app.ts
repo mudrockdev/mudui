@@ -32,11 +32,12 @@ import {
 import { NodeTerminal, type Terminal } from "./terminal.js";
 
 export interface RenderOptions<
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the same as Svelte's own component types: an `interface Props` has no index signature, so it doesn't fit Record<string, unknown>
   Props extends Record<string, any> = Record<string, any>,
 > {
   props?: Props;
   /** Extra context made available to the component tree */
-  context?: Map<any, any>;
+  context?: Map<unknown, unknown>;
   /** Where to render. Defaults to the process' stdin/stdout */
   terminal?: Terminal;
   /** Use the alternate screen and fill the whole terminal (default `true`) */
@@ -93,8 +94,8 @@ export class App {
   screen: Screen = new Screen(0, 0);
   focused: TElement | null = null;
 
-  #options: RenderOptions<any>;
-  #component: Record<string, any> | null = null;
+  #options: RenderOptions;
+  #component: Record<string, unknown> | null = null;
   #parser = new InputParser();
   #cleanup: Array<() => void> = [];
   #key_handlers = new Set<KeyHandler>();
@@ -129,8 +130,9 @@ export class App {
   #awaited = false;
 
   constructor(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any component, whatever its props, exports and bindings
     component: Component<any, any, any>,
-    options: RenderOptions<any> = {},
+    options: RenderOptions = {},
   ) {
     this.#options = options;
     this.terminal = options.terminal ?? new NodeTerminal();
@@ -197,8 +199,8 @@ export class App {
 
     try {
       this.#component = mount<
-        Record<string, any>,
-        Record<string, any>,
+        Record<string, unknown>,
+        Record<string, unknown>,
         typeof renderer
       >(component, {
         target: this.root,
@@ -692,7 +694,11 @@ function is_inside(element: TElement, ancestor: TElement): boolean {
 }
 
 /** Mounts `component` in the terminal */
-export function render<Props extends Record<string, any>>(
+export function render<
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Svelte's own props type, see RenderOptions
+  Props extends Record<string, any>,
+>(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- whatever the component exports and binds
   component: Component<Props, any, any>,
   options: RenderOptions<Props> = {},
 ): App {

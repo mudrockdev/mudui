@@ -5,7 +5,8 @@
  */
 import type { Component } from "svelte";
 
-type DemoModule = { default: Component<any> };
+/** Demos take no props, or only optional ones */
+type DemoModule = { default: Component };
 
 const modules: Record<string, () => Promise<DemoModule>> = import.meta.env.SSR
   ? {}
