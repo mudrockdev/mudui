@@ -68,7 +68,7 @@
     },
     "packages/create-mudui": {
       "name": "create-mudui",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "bin": {
         "create-mudui": "index.ts",
       },
