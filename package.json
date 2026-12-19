@@ -111,7 +111,7 @@
     "prepare": "svelte-kit sync || echo ''",
     "prepack": "svelte-kit sync && bun --preload ./docs/use-typescript-6.ts node_modules/.bin/svelte-package && publint",
     "test": "bun test",
-    "test:aot": "bun test --aot --aot-allow-code-from-disk",
+    "test:aot": "bun test --conditions=svelte-custom-renderer --aot --aot-allow-code-from-disk",
     "lint": "bun lint",
     "check": "bun run check:ts && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
